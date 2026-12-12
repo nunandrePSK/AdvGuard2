@@ -17,10 +17,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.advguard.app.data.TrackPoint
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnCameraTrackingChangedListener
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -52,8 +54,12 @@ fun TrackMap(
     recording: List<TrackPoint>,
     viewed: List<TrackPoint>,
     follow: Boolean,
+    followZoom: Double,
     hasLocationPermission: Boolean,
     onFollowChanged: (Boolean) -> Unit,
+    onUserGesture: () -> Unit = {},
+    savedCamera: CameraPosition? = null,
+    onCameraSaved: (CameraPosition) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -62,6 +68,10 @@ fun TrackMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     val onFollow by rememberUpdatedState(onFollowChanged)
+    val onGesture by rememberUpdatedState(onUserGesture)
+    val onSaveCamera by rememberUpdatedState(onCameraSaved)
+    // Posição guardada no momento em que este mapa foi criado (por exemplo, depois de rodar o ecrã).
+    val initialCamera = remember { savedCamera }
 
     // O MapView tem de acompanhar o ciclo de vida do ecrã.
     DisposableEffect(lifecycle) {
@@ -85,8 +95,14 @@ fun TrackMap(
         mapView.getMapAsync { m ->
             m.uiSettings.isCompassEnabled = true
             m.uiSettings.isRotateGesturesEnabled = false
-            m.cameraPosition = org.maplibre.android.camera.CameraPosition.Builder()
+            m.cameraPosition = initialCamera ?: CameraPosition.Builder()
                 .target(LatLng(39.5, -8.0)).zoom(6.0).build()
+            // Guarda a posição e o zoom sempre que o mapa pára, para os repor se for recriado.
+            m.addOnCameraIdleListener { onSaveCamera(m.cameraPosition) }
+            // Avisa sempre que a pessoa mexe no mapa com os dedos.
+            m.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) onGesture()
+            }
             map = m
         }
     }
@@ -118,6 +134,14 @@ fun TrackMap(
         lc.activateLocationComponent(
             LocationComponentActivationOptions.builder(context, s)
                 .useDefaultLocationEngine(true)
+                .locationComponentOptions(
+                    // Seta mais pequena e sem círculo de precisão, para não tapar o percurso.
+                    LocationComponentOptions.builder(context)
+                        .accuracyAlpha(0f)
+                        .minZoomIconScale(0.45f)
+                        .maxZoomIconScale(0.6f)
+                        .build()
+                )
                 .build()
         )
         lc.isLocationComponentEnabled = true
@@ -128,7 +152,9 @@ fun TrackMap(
         })
         if (follow) {
             lc.cameraMode = CameraMode.TRACKING_GPS
-            m.animateCamera(CameraUpdateFactory.zoomTo(15.0))
+            // Se o mapa já estava aproximado (depois de rodar ou mudar de mapa), mantém esse zoom.
+            val current = m.cameraPosition.zoom
+            lc.zoomWhileTracking(if (current >= 10.0) current else followZoom)
         }
     }
 
@@ -139,6 +165,15 @@ fun TrackMap(
         val lc = m.locationComponent
         if (!lc.isLocationComponentActivated) return@LaunchedEffect
         lc.cameraMode = if (follow) CameraMode.TRACKING_GPS else CameraMode.NONE
+    }
+
+    // Aproxima quando começa a gravar (e volta ao zoom normal quando pára).
+    // Fora disso, o zoom que escolheres com os dedos mantém-se, mesmo ao voltar a seguir.
+    LaunchedEffect(followZoom) {
+        val lc = map?.locationComponent ?: return@LaunchedEffect
+        if (lc.isLocationComponentActivated && lc.cameraMode != CameraMode.NONE) {
+            lc.zoomWhileTracking(followZoom)
+        }
     }
 
     // Desenha o percurso em gravação.

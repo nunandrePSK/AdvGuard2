@@ -3,6 +3,7 @@ package com.advguard.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.advguard.app.data.Odometer
 import org.maplibre.android.MapLibre
 
 class AdvGuardApp : Application() {
@@ -10,6 +11,7 @@ class AdvGuardApp : Application() {
         super.onCreate()
         // O MapLibre tem de ser inicializado uma vez antes de criar qualquer mapa.
         MapLibre.getInstance(this)
+        Odometer.init(this)
 
         val channel = NotificationChannel(
             CHANNEL_TRACKING,

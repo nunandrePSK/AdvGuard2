@@ -3,6 +3,7 @@ package com.advguard.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -10,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -19,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -31,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private fun App() {
         val state by TrackingRepository.state.collectAsStateWithLifecycle()
         var tab by rememberSaveable { mutableStateOf(0) }
+        var menuVisible by rememberSaveable { mutableStateOf(true) }
+        val showMenu = menuVisible || tab != 0
         var hasLocation by remember { mutableStateOf(hasLocationPermission()) }
         var tracks by remember { mutableStateOf(emptyList<TrackSummary>()) }
         var viewed by remember { mutableStateOf<Pair<String, List<TrackPoint>>?>(null) }
@@ -87,10 +95,13 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(tab) { if (tab == 1) tracks = store.list() }
 
+        // Em paisagem, o menu passa para uma barra estreita à esquerda para não roubar altura.
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
         Scaffold(
             containerColor = Color.Black,
             bottomBar = {
-                NavigationBar(containerColor = Color(0xFF111111)) {
+                if (!landscape && showMenu) NavigationBar(containerColor = Color(0xFF111111)) {
                     NavigationBarItem(
                         selected = tab == 0, onClick = { tab = 0 },
                         icon = { Icon(Icons.Filled.TwoWheeler, null) }, label = { Text("Andar") },
@@ -102,7 +113,18 @@ class MainActivity : ComponentActivity() {
                 }
             },
         ) { padding ->
-            val m = Modifier.fillMaxSize().padding(padding)
+          Row(Modifier.fillMaxSize().padding(padding)) {
+            if (landscape && showMenu) NavigationRail(containerColor = Color(0xFF111111)) {
+                NavigationRailItem(
+                    selected = tab == 0, onClick = { tab = 0 },
+                    icon = { Icon(Icons.Filled.TwoWheeler, null) }, label = { Text("Andar") },
+                )
+                NavigationRailItem(
+                    selected = tab == 1, onClick = { tab = 1 },
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Percursos") },
+                )
+            }
+            val m = Modifier.weight(1f).fillMaxHeight()
             when (tab) {
                 0 -> androidx.compose.foundation.layout.Box(m) {
                     RideScreen(
@@ -116,6 +138,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onStop = { TrackingService.stop(this@MainActivity) },
                         onClearViewed = { viewed = null },
+                        menuVisible = menuVisible,
+                        onToggleMenu = { menuVisible = !menuVisible },
                     )
                 }
                 else -> androidx.compose.foundation.layout.Box(m) {
@@ -127,6 +151,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+          }
         }
     }
 

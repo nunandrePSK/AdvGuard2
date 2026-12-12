@@ -60,6 +60,7 @@ import java.util.Locale
 
 private const val ZOOM_IDLE = 15.5
 private const val ZOOM_RECORDING = 17.0
+private const val RECENTER_DELAY_MS = 8_000L
 
 /** Ecrã principal: mapa + painel com números grandes, pensado para o guiador. */
 @Composable
@@ -82,6 +83,16 @@ fun RideScreen(
     val followZoom = if (state.recording) ZOOM_RECORDING else ZOOM_IDLE
     LaunchedEffect(state.recording) { if (state.recording) follow = true }
 
+    // A gravar, se arrastares o mapa ele volta a centrar sozinho alguns segundos
+    // depois de largares, mantendo o zoom que escolheste.
+    var lastGesture by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(follow, state.recording, lastGesture) {
+        if (!follow && state.recording) {
+            delay(RECENTER_DELAY_MS)
+            follow = true
+        }
+    }
+
     // Relógio para o tempo decorrido.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.recording) {
@@ -103,6 +114,7 @@ fun RideScreen(
                     followZoom = followZoom,
                     hasLocationPermission = hasLocationPermission,
                     onFollowChanged = { follow = it },
+                    onUserGesture = { lastGesture = System.currentTimeMillis() },
                     modifier = Modifier.fillMaxSize(),
                 )
                 Column(

@@ -56,6 +56,7 @@ fun TrackMap(
     followZoom: Double,
     hasLocationPermission: Boolean,
     onFollowChanged: (Boolean) -> Unit,
+    onUserGesture: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -64,6 +65,7 @@ fun TrackMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     val onFollow by rememberUpdatedState(onFollowChanged)
+    val onGesture by rememberUpdatedState(onUserGesture)
 
     // O MapView tem de acompanhar o ciclo de vida do ecrã.
     DisposableEffect(lifecycle) {
@@ -89,6 +91,10 @@ fun TrackMap(
             m.uiSettings.isRotateGesturesEnabled = false
             m.cameraPosition = org.maplibre.android.camera.CameraPosition.Builder()
                 .target(LatLng(39.5, -8.0)).zoom(6.0).build()
+            // Avisa sempre que a pessoa mexe no mapa com os dedos.
+            m.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) onGesture()
+            }
             map = m
         }
     }

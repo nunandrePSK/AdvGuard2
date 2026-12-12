@@ -62,6 +62,7 @@ class TrackingService : LifecycleService() {
         when (intent?.action) {
             ACTION_START -> start()
             ACTION_STOP -> stop()
+            ACTION_TEST_CRASH -> crashDetector?.testArm()
         }
         return START_STICKY
     }
@@ -90,7 +91,7 @@ class TrackingService : LifecycleService() {
             crashDetector = CrashDetector(
                 this,
                 sensitivity = { SafetySettings.config.value.sensitivity },
-                onCrash = { reason -> Emergency.trigger(reason) },
+                onCrash = { reason, test -> Emergency.trigger(reason, test = test) },
             ).also { it.start() }
         }
         TrackingRepository.update { it.copy(crashDetection = crashDetector != null) }
@@ -235,6 +236,7 @@ class TrackingService : LifecycleService() {
     companion object {
         private const val ACTION_START = "start"
         private const val ACTION_STOP = "stop"
+        private const val ACTION_TEST_CRASH = "test_crash"
         private const val NOTIFICATION_ID = 1
         private const val MAX_ACCURACY_M = 30f
         private const val MIN_STEP_M = 3.0
@@ -243,6 +245,11 @@ class TrackingService : LifecycleService() {
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TrackingService::class.java).setAction(ACTION_START))
+        }
+
+        /** Arma a deteção em modo de teste (só funciona a gravar). */
+        fun testCrash(context: Context) {
+            context.startService(Intent(context, TrackingService::class.java).setAction(ACTION_TEST_CRASH))
         }
 
         fun stop(context: Context) {

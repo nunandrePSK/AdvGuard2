@@ -29,3 +29,11 @@ app/src/main/java/com/advguard/app/
 ```
 
 Para abrir no Android Studio: File > Open e escolhe esta pasta.
+
+## Nuvem (Supabase)
+
+1. Cria um projeto em supabase.com e, no SQL Editor, corre `supabase/schema.sql`.
+2. Em `gradle.properties`, preenche `supabaseUrl` e `supabaseKey` (a *publishable key*, nunca a secreta).
+3. Em `web/index.html`, preenche as mesmas duas linhas e abre o ficheiro no browser para ver as voltas e os amigos no PC.
+
+Em Authentication > Sign In / Providers podes desligar "Confirm email" para as contas ficarem ativas logo.

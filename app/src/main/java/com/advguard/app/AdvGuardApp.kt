@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.advguard.app.data.Odometer
+import com.advguard.app.safety.Emergency
+import com.advguard.app.safety.SafetySettings
 import org.maplibre.android.MapLibre
 
 class AdvGuardApp : Application() {
@@ -12,6 +14,8 @@ class AdvGuardApp : Application() {
         // O MapLibre tem de ser inicializado uma vez antes de criar qualquer mapa.
         MapLibre.getInstance(this)
         Odometer.init(this)
+        SafetySettings.init(this)
+        Emergency.init(this)
 
         val channel = NotificationChannel(
             CHANNEL_TRACKING,
@@ -23,11 +27,20 @@ class AdvGuardApp : Application() {
             "Alertas de percurso",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply { description = "Avisa quando sais do percurso que estás a seguir" }
-        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, alerts))
+        val crash = NotificationChannel(
+            CHANNEL_CRASH,
+            "Queda detetada",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Contagem decrescente antes de pedir ajuda"
+            setSound(null, null)   // o som é o alarme tocado pela app
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, alerts, crash))
     }
 
     companion object {
         const val CHANNEL_TRACKING = "tracking"
         const val CHANNEL_ALERTS = "alerts"
+        const val CHANNEL_CRASH = "crash"
     }
 }

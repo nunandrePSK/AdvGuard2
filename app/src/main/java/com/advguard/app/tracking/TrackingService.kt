@@ -22,6 +22,9 @@ import com.advguard.app.data.Odometer
 import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackStore
 import com.advguard.app.data.distanceMeters
+import com.advguard.app.safety.CrashDetector
+import com.advguard.app.safety.Emergency
+import com.advguard.app.safety.SafetySettings
 import java.util.Locale
 
 /**
@@ -37,6 +40,7 @@ class TrackingService : LifecycleService() {
     private lateinit var alarm: Alarm
     private var offRouteCount = 0
     private var lastAlarmAt = 0L
+    private var crashDetector: CrashDetector? = null
 
     private val listener = LocationListener { onLocation(it) }
 
@@ -75,6 +79,16 @@ class TrackingService : LifecycleService() {
             TrackingState(recording = true, trackId = id, startTime = System.currentTimeMillis())
         }
 
+        // Deteção de quedas, só se estiver ligada e com pelo menos um contacto.
+        if (SafetySettings.config.value.ready) {
+            crashDetector = CrashDetector(
+                this,
+                sensitivity = { SafetySettings.config.value.sensitivity },
+                onCrash = { reason -> Emergency.trigger(reason) },
+            ).also { it.start() }
+        }
+        TrackingRepository.update { it.copy(crashDetection = crashDetector != null) }
+
         // Pede uma posição por segundo ao GPS.
         locationManager.requestLocationUpdates(
             LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper(),
@@ -82,6 +96,8 @@ class TrackingService : LifecycleService() {
     }
 
     private fun stop() {
+        crashDetector?.stop()
+        crashDetector = null
         locationManager.removeUpdates(listener)
         alarm.clear()
         wakeLock?.takeIf { it.isHeld }?.release()
@@ -95,6 +111,9 @@ class TrackingService : LifecycleService() {
         val state = TrackingRepository.state.value
         val id = state.trackId ?: return
         val speedKmh = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
+        crashDetector?.onSpeed(speedKmh)
+        Emergency.lastLocation = loc
+        Emergency.lastSpeedKmh = speedKmh
 
         // Atualiza sempre a velocidade e a precisão no ecrã.
         TrackingRepository.update {
@@ -182,6 +201,7 @@ class TrackingService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        crashDetector?.stop()
         locationManager.removeUpdates(listener)
         alarm.release()
         wakeLock?.takeIf { it.isHeld }?.release()

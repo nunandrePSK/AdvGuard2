@@ -66,7 +66,7 @@ fun TracksScreen(
                     Column(Modifier.weight(1f)) {
                         Text(t.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            String.format(Locale("pt", "PT"), "%.2f km · %s", t.distanceM / 1000, formatDuration(t.durationMs)),
+                            String.format(Locale.forLanguageTag("pt-PT"), "%.2f km · %s", t.distanceM / 1000, formatDuration(t.durationMs)),
                             color = Color.Gray, fontSize = 14.sp,
                         )
                     }

@@ -149,7 +149,7 @@ private fun StatsPanel(
     onStop: () -> Unit,
     modifier: Modifier,
 ) {
-    val pt = Locale("pt", "PT")
+    val pt = Locale.forLanguageTag("pt-PT")
     val speed = String.format(pt, "%.0f", state.speedKmh)
     val dist = String.format(pt, "%.2f", state.distanceM / 1000)
     val alt = state.altitudeM?.let { String.format(pt, "%.0f", it) } ?: "--"

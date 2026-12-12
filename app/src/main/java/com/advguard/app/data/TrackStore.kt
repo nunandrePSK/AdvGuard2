@@ -63,6 +63,6 @@ class TrackStore(context: Context) {
 
     companion object {
         fun displayName(time: Long): String =
-            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "PT")).format(Date(time))
+            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("pt-PT")).format(Date(time))
     }
 }

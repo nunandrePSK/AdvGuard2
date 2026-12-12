@@ -126,7 +126,7 @@ class TrackingService : LifecycleService() {
 
     private fun refreshNotification() {
         val s = TrackingRepository.state.value
-        val text = String.format(Locale("pt", "PT"), "%.2f km · %s", s.distanceM / 1000, formatDuration(System.currentTimeMillis() - s.startTime))
+        val text = String.format(Locale.forLanguageTag("pt-PT"), "%.2f km · %s", s.distanceM / 1000, formatDuration(System.currentTimeMillis() - s.startTime))
         if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(text)) }
         }

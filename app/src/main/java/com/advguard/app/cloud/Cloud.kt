@@ -1,6 +1,7 @@
 package com.advguard.app.cloud
 
 import android.content.Context
+import com.advguard.app.BuildConfig
 import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackSummary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,40 @@ object Cloud {
     suspend fun uploadedIds(): Set<String> {
         val arr = Supabase.get("tracks?select=local_id")
         return (0 until arr.length()).map { arr.getJSONObject(it).getString("local_id") }.toSet()
+    }
+
+    // ---------- trajeto de emergência ----------
+
+    /**
+     * Põe na nuvem o trajeto feito até agora e a última posição, com um código secreto.
+     * Quem receber o SMS abre o link na página web sem precisar de conta.
+     * Devolve o link, ou null se não houver sessão iniciada.
+     */
+    suspend fun createEmergencyShare(
+        riderName: String, reason: String,
+        lat: Double?, lon: Double?, accuracy: Float?,
+        points: List<TrackPoint>,
+    ): String? {
+        if (!ready || BuildConfig.WEB_URL.isBlank()) return null
+        val alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val rnd = java.security.SecureRandom()
+        val token = (1..20).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+        // No máximo ~3000 pontos, para o envio ser rápido mesmo com rede fraca.
+        val step = (points.size / 3000) + 1
+        val pts = JSONArray()
+        points.filterIndexed { i, _ -> i % step == 0 || i == points.lastIndex }.forEach { p ->
+            pts.put(JSONArray().put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL).put(p.time))
+        }
+        val row = JSONObject()
+            .put("token", token)
+            .put("rider_name", riderName)
+            .put("reason", reason)
+            .put("lat", lat ?: JSONObject.NULL)
+            .put("lon", lon ?: JSONObject.NULL)
+            .put("accuracy_m", accuracy ?: JSONObject.NULL)
+            .put("points", pts)
+        Supabase.insert("emergency_shares", row)
+        return BuildConfig.WEB_URL.trimEnd('/') + "/?s=" + token
     }
 
     // ---------- grupos ----------

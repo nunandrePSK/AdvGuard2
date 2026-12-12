@@ -98,6 +98,10 @@ object Supabase {
         http("POST", "/rest/v1/$table$q", rows.toString(), prefer = "resolution=merge-duplicates,return=minimal")
     }
 
+    suspend fun insert(table: String, row: JSONObject) {
+        http("POST", "/rest/v1/$table", row.toString(), prefer = "return=minimal")
+    }
+
     suspend fun insertReturning(table: String, row: JSONObject): JSONObject =
         (http("POST", "/rest/v1/$table", row.toString(), prefer = "return=representation") as JSONArray).getJSONObject(0)
 

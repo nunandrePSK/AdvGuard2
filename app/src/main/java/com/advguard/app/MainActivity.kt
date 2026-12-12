@@ -48,6 +48,11 @@ import com.advguard.app.data.GpxReader
 import com.advguard.app.tracking.FollowMode
 import com.advguard.app.tracking.FollowRepository
 import com.advguard.app.ui.NameDialog
+import com.advguard.app.ui.SafetyScreen
+import com.advguard.app.ui.CrashOverlay
+import com.advguard.app.safety.CrashState
+import com.advguard.app.safety.Emergency
+import androidx.compose.material.icons.filled.Shield
 import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackStore
 import com.advguard.app.data.TrackSummary
@@ -145,6 +150,10 @@ class MainActivity : ComponentActivity() {
                         selected = tab == 1, onClick = { tab = 1 },
                         icon = { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Percursos") },
                     )
+                    NavigationBarItem(
+                        selected = tab == 2, onClick = { tab = 2 },
+                        icon = { Icon(Icons.Filled.Shield, null) }, label = { Text("Segurança") },
+                    )
                 }
             },
         ) { padding ->
@@ -157,6 +166,10 @@ class MainActivity : ComponentActivity() {
                 NavigationRailItem(
                     selected = tab == 1, onClick = { tab = 1 },
                     icon = { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Percursos") },
+                )
+                NavigationRailItem(
+                    selected = tab == 2, onClick = { tab = 2 },
+                    icon = { Icon(Icons.Filled.Shield, null) }, label = { Text("Segurança") },
                 )
             }
             val m = Modifier.weight(1f).fillMaxHeight()
@@ -180,6 +193,7 @@ class MainActivity : ComponentActivity() {
                         onStopFollow = { FollowRepository.stop() },
                     )
                 }
+                2 -> androidx.compose.foundation.layout.Box(m) { SafetyScreen() }
                 else -> androidx.compose.foundation.layout.Box(m) {
                     TracksScreen(
                         tracks = tracks,
@@ -200,6 +214,15 @@ class MainActivity : ComponentActivity() {
             }
           }
         }
+
+        // Contagem de queda por cima de tudo, mesmo com o ecrã bloqueado.
+        val crash by Emergency.state.collectAsStateWithLifecycle()
+        LaunchedEffect(crash is CrashState.Countdown) {
+            val on = crash is CrashState.Countdown
+            setShowWhenLocked(on)
+            setTurnScreenOn(on)
+        }
+        CrashOverlay(crash)
 
         toName?.let { id ->
             NameDialog(

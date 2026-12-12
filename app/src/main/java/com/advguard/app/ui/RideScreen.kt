@@ -241,7 +241,11 @@ private fun StatsPanel(
         }
         if (landscape) Spacer(Modifier.weight(1f))
         Text(
-            if (state.recording) "GPS $gps" else "Pronto a gravar",
+            when {
+                !state.recording -> "Pronto a gravar"
+                state.crashDetection -> "GPS $gps · quedas ativas"
+                else -> "GPS $gps"
+            },
             color = Color.Gray, fontSize = if (compact) 11.sp else 13.sp,
         )
         RecordButton(state.recording, compact, onStart, onStop)

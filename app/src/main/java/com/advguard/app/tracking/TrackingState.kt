@@ -16,6 +16,7 @@ data class TrackingState(
     val speedKmh: Float = 0f,
     val altitudeM: Double? = null,
     val accuracyM: Float? = null,
+    val crashDetection: Boolean = false,
 )
 
 /**

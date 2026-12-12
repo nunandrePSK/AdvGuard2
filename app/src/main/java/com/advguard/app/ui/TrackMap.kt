@@ -17,6 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.advguard.app.data.TrackPoint
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -57,6 +58,8 @@ fun TrackMap(
     hasLocationPermission: Boolean,
     onFollowChanged: (Boolean) -> Unit,
     onUserGesture: () -> Unit = {},
+    savedCamera: CameraPosition? = null,
+    onCameraSaved: (CameraPosition) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -66,6 +69,9 @@ fun TrackMap(
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     val onFollow by rememberUpdatedState(onFollowChanged)
     val onGesture by rememberUpdatedState(onUserGesture)
+    val onSaveCamera by rememberUpdatedState(onCameraSaved)
+    // Posição guardada no momento em que este mapa foi criado (por exemplo, depois de rodar o ecrã).
+    val initialCamera = remember { savedCamera }
 
     // O MapView tem de acompanhar o ciclo de vida do ecrã.
     DisposableEffect(lifecycle) {
@@ -89,8 +95,10 @@ fun TrackMap(
         mapView.getMapAsync { m ->
             m.uiSettings.isCompassEnabled = true
             m.uiSettings.isRotateGesturesEnabled = false
-            m.cameraPosition = org.maplibre.android.camera.CameraPosition.Builder()
+            m.cameraPosition = initialCamera ?: CameraPosition.Builder()
                 .target(LatLng(39.5, -8.0)).zoom(6.0).build()
+            // Guarda a posição e o zoom sempre que o mapa pára, para os repor se for recriado.
+            m.addOnCameraIdleListener { onSaveCamera(m.cameraPosition) }
             // Avisa sempre que a pessoa mexe no mapa com os dedos.
             m.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) onGesture()
@@ -144,7 +152,9 @@ fun TrackMap(
         })
         if (follow) {
             lc.cameraMode = CameraMode.TRACKING_GPS
-            lc.zoomWhileTracking(followZoom)
+            // Se o mapa já estava aproximado (depois de rodar ou mudar de mapa), mantém esse zoom.
+            val current = m.cameraPosition.zoom
+            lc.zoomWhileTracking(if (current >= 10.0) current else followZoom)
         }
     }
 

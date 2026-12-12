@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.advguard.app.data.Odometer
+import org.maplibre.android.camera.CameraPosition
 import com.advguard.app.data.OdometerValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +87,9 @@ fun RideScreen(
     // A gravar, se arrastares o mapa ele volta a centrar sozinho alguns segundos
     // depois de largares, mantendo o zoom que escolheste.
     var lastGesture by remember { mutableLongStateOf(0L) }
+
+    // Zoom e posição do mapa guardados aqui, fora do mapa, para sobreviverem a rodar o ecrã.
+    var savedCamera by rememberSaveable { mutableStateOf<CameraPosition?>(null) }
     LaunchedEffect(follow, state.recording, lastGesture) {
         if (!follow && state.recording) {
             delay(RECENTER_DELAY_MS)
@@ -115,6 +119,8 @@ fun RideScreen(
                     hasLocationPermission = hasLocationPermission,
                     onFollowChanged = { follow = it },
                     onUserGesture = { lastGesture = System.currentTimeMillis() },
+                    savedCamera = savedCamera,
+                    onCameraSaved = { savedCamera = it },
                     modifier = Modifier.fillMaxSize(),
                 )
                 Column(

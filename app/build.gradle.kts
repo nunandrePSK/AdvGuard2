@@ -20,6 +20,7 @@ android {
 
         // Ligação ao Supabase (em gradle.properties). A chave "publishable" é feita para ir dentro de apps.
         buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("supabaseUrl").getOrElse("")}\"")
+        buildConfigField("String", "WEB_URL", "\"${providers.gradleProperty("webUrl").getOrElse("")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${providers.gradleProperty("supabaseKey").getOrElse("")}\"")
     }
 

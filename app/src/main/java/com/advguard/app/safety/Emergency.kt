@@ -24,6 +24,10 @@ import androidx.core.content.ContextCompat
 import com.advguard.app.AdvGuardApp
 import com.advguard.app.MainActivity
 import com.advguard.app.R
+import com.advguard.app.cloud.Cloud
+import com.advguard.app.tracking.TrackingRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,7 +131,7 @@ object Emergency {
 
     // ---------- pedir ajuda ----------
 
-    private fun message(cfg: SafetyConfig, reason: String): String {
+    private fun message(cfg: SafetyConfig, reason: String, trackLink: String?): String {
         val who = cfg.riderName.ifBlank { "o condutor" }
         val loc = lastLocation
         val time = SimpleDateFormat("HH:mm", Locale.forLanguageTag("pt-PT")).format(Date(loc?.time ?: System.currentTimeMillis()))
@@ -135,19 +139,39 @@ object Emergency {
             String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", loc.latitude, loc.longitude) +
                 (if (loc.hasAccuracy()) " (±${loc.accuracy.toInt()} m, $time)" else " ($time)")
         } else "sem posição GPS"
-        return "AdvGuard: possível queda de $who. Não respondeu ao alarme. Localização: $where. Motivo: $reason."
+        val track = if (trackLink != null) " Trajeto feito até lá: $trackLink" else ""
+        return "AdvGuard: possível queda de $who. Não respondeu ao alarme. Localização: $where.$track Motivo: $reason."
     }
 
     private fun describe(cfg: SafetyConfig): String = buildString {
         append("TESTE: nada foi enviado.\n")
         if (cfg.smsTargets.isNotEmpty()) append("Enviaria SMS para ${cfg.smsTargets.joinToString(", ")}.\n")
-        if (cfg.callNumber.isNotBlank()) append("Ligaria para ${cfg.callNumber}.")
+        if (cfg.callNumber.isNotBlank()) append("Ligaria para ${cfg.callNumber}.\n")
+        append(if (Cloud.ready) "O SMS levaria um link para o trajeto feito." else "Sem conta iniciada: o SMS não levaria o link do trajeto.")
+    }
+
+    /** Tenta pôr o trajeto na nuvem (no máximo 12 s, para não atrasar o SMS). */
+    private suspend fun shareTrack(cfg: SafetyConfig, reason: String): String? {
+        val loc = lastLocation
+        // Corre à parte: se a rede estiver péssima, o SMS não fica à espera mais de 12 s.
+        val upload = scope.async(Dispatchers.IO) {
+            runCatching {
+                Cloud.createEmergencyShare(
+                    riderName = cfg.riderName.ifBlank { "Condutor" }, reason = reason,
+                    lat = loc?.latitude, lon = loc?.longitude, accuracy = loc?.takeIf { it.hasAccuracy() }?.accuracy,
+                    points = TrackingRepository.state.value.points,
+                )
+            }.getOrNull()
+        }
+        return withTimeoutOrNull(12_000) { upload.await() }
     }
 
     @SuppressLint("MissingPermission")
-    private fun sendHelp(cfg: SafetyConfig, reason: String): String {
-        val text = message(cfg, reason)
+    private suspend fun sendHelp(cfg: SafetyConfig, reason: String): String {
+        val link = shareTrack(cfg, reason)
+        val text = message(cfg, reason, link)
         val results = mutableListOf<String>()
+        results += if (link != null) "Trajeto partilhado: $link" else "Trajeto não partilhado (sem rede ou sem conta)"
 
         // SMS primeiro: chegam mesmo que a chamada não seja atendida.
         if (cfg.smsTargets.isNotEmpty()) {

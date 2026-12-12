@@ -29,6 +29,18 @@
   .friend { background:#00c853; width:14px; height:14px; border-radius:50%; border:2px solid #fff; }
   .flabel { color:#fff; font-size:12px; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:nowrap; margin-top:2px; }
   #err { color:#ef5350; font-size:13px; min-height:1em; }
+  #tools { padding:12px 16px; border-top:1px solid #2a2a2e; display:flex; flex-direction:column; gap:8px; }
+  a.btn, label.btn { display:block; text-align:center; padding:9px 10px; border-radius:8px; border:1px solid #333; color:var(--muted); text-decoration:none; cursor:pointer; font-weight:600; }
+  #sos { padding:16px; display:flex; flex-direction:column; gap:10px; }
+  #sos .alert { background:#b71c1c; border-radius:10px; padding:12px; font-size:15px; line-height:1.4; }
+  #sos a.go { background:var(--accent); color:#000; border:none; }
+  .pin { background:#e53935; width:20px; height:20px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 8px #000; }
+  @media (max-width: 700px) {
+    body { flex-direction:column; height:auto; min-height:100vh; }
+    #side { width:100%; border-right:none; }
+    #list { max-height:35vh; }
+    #map { flex:none; height:65vh; }
+  }
 </style>
 </head>
 <body>
@@ -43,6 +55,12 @@
     <button>Entrar</button>
     <div id="err"></div>
   </form>
+  <div id="sos" hidden>
+    <div class="alert" id="sosText">A carregar…</div>
+    <a class="btn go" id="sosNav" target="_blank" rel="noopener">Navegar até lá (Google Maps)</a>
+    <button class="ghost" id="sosGpx" type="button">Descarregar GPX do trajeto</button>
+    <div class="muted">A linha azul é o caminho que fez até ao ponto vermelho. Podes seguir o GPX na app AdvGuard ou noutra app de navegação.</div>
+  </div>
   <div id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
     <div style="padding:8px 16px" class="row">
       <select id="group" style="flex:1"><option value="">Sem grupo ao vivo</option></select>
@@ -52,6 +70,10 @@
       <button class="ghost" id="gpx" type="button" disabled style="flex:1">Descarregar GPX da volta</button>
     </div>
     <div id="list"></div>
+  </div>
+  <div id="tools">
+    <label class="btn">Abrir um ficheiro GPX (sem conta)<input type="file" id="file" accept=".gpx,application/gpx+xml" hidden></label>
+    <a class="btn" href="AdvGuard.apk" download>Instalar a app AdvGuard (Android)</a>
   </div>
 </div>
 <div id="map"></div>
@@ -77,13 +99,28 @@ const map = new maplibregl.Map({
   center: [-8.4, 41.2], zoom: 9,
 });
 map.addControl(new maplibregl.NavigationControl());
+let mapLoaded;
+const mapReady = new Promise((r) => (mapLoaded = r));
 map.on("load", () => {
+  mapLoaded();
   map.addSource("track", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({ id: "track", type: "line", source: "track",
     paint: { "line-color": "#2979ff", "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
 });
 
-let current = null;        // volta selecionada, com os pontos
+let current = null;        // volta mostrada: { name, points: [[lat, lon, alt, ms], ...] }
+
+async function drawPoints(name, points) {
+  await mapReady;
+  current = { name, points };
+  const coords = points.map((p) => [p[1], p[0]]);
+  map.getSource("track").setData({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
+  if (coords.length) {
+    const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+    map.fitBounds(b, { padding: 60, maxZoom: 16 });
+  }
+  $("gpx").disabled = false;
+}
 let friendMarkers = [];
 let liveTimer = null;
 
@@ -92,12 +129,7 @@ async function showTrack(t, el) {
   el.classList.add("sel");
   const { data, error } = await sb.from("tracks").select("name, points").eq("id", t.id).single();
   if (error) return alert(error.message);
-  current = { ...t, points: data.points };
-  const coords = data.points.map((p) => [p[1], p[0]]);
-  map.getSource("track").setData({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
-  const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
-  map.fitBounds(b, { padding: 60 });
-  $("gpx").disabled = false;
+  drawPoints(data.name, data.points);
 }
 
 async function loadTracks() {
@@ -154,12 +186,52 @@ function downloadGpx() {
   if (!current) return;
   const esc = (s) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
   const pts = current.points.map((p) =>
-    `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n");
+    `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ""}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : ""}</trkpt>`).join("\n");
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AdvGuard" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(current.name)}</name><trkseg>\n${pts}\n</trkseg></trk></gpx>`;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" }));
   a.download = current.name.replace(/[\\/:*?"<>|]/g, "") + ".gpx";
   a.click();
+}
+
+// ----- Abrir um GPX do computador ou do telemóvel (fica só no browser, não vai para a nuvem) -----
+async function openFile(file) {
+  const xml = new DOMParser().parseFromString(await file.text(), "application/xml");
+  let nodes = [...xml.getElementsByTagName("trkpt")];
+  if (!nodes.length) nodes = [...xml.getElementsByTagName("rtept")];
+  if (!nodes.length) nodes = [...xml.getElementsByTagName("wpt")];
+  const num = (v) => parseFloat(String(v).replace(",", "."));
+  const points = nodes.map((n) => {
+    const ele = n.getElementsByTagName("ele")[0]?.textContent;
+    const time = n.getElementsByTagName("time")[0]?.textContent;
+    return [num(n.getAttribute("lat")), num(n.getAttribute("lon")), ele ? num(ele) : null, time ? Date.parse(time) : null];
+  }).filter((p) => isFinite(p[0]) && isFinite(p[1]));
+  if (!points.length) return alert("Este ficheiro não tem pontos GPX.");
+  const name = xml.getElementsByTagName("name")[0]?.textContent || file.name.replace(/\.gpx$/i, "");
+  document.querySelectorAll(".track.sel").forEach((e) => e.classList.remove("sel"));
+  drawPoints(name, points);
+}
+
+// ----- Link do SMS de queda: ?s=código -----
+async function showEmergency(token) {
+  $("sos").hidden = false;
+  $("tools").querySelector("label").hidden = true;
+  const { data, error } = await sb.rpc("get_emergency", { p_token: token });
+  const e = data?.[0];
+  if (error || !e) { $("sosText").textContent = "Este link não existe ou já expirou (dura 7 dias)."; $("sosNav").hidden = $("sosGpx").hidden = true; return; }
+  const when = new Date(e.created_at).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" });
+  $("sosText").textContent = `${e.rider_name || "O condutor"} pode ter caído (${when}). Não respondeu ao alarme da app.`;
+  const pts = e.points || [];
+  const last = e.lat != null ? [e.lat, e.lon] : pts.length ? [pts[pts.length - 1][0], pts[pts.length - 1][1]] : null;
+  if (last) {
+    $("sosNav").href = `https://www.google.com/maps/dir/?api=1&destination=${last[0]},${last[1]}`;
+    const el = document.createElement("div"); el.className = "pin";
+    await mapReady;
+    new maplibregl.Marker({ element: el }).setLngLat([last[1], last[0]]).addTo(map);
+  } else $("sosNav").hidden = true;
+  if (pts.length) await drawPoints(`Trajeto de ${e.rider_name || "AdvGuard"} ${when}`, pts);
+  else if (last) map.jumpTo({ center: [last[1], last[0]], zoom: 15 });
+  if (!pts.length) $("sosGpx").hidden = true;
 }
 
 async function render() {
@@ -184,7 +256,10 @@ $("login").onsubmit = async (e) => {
 $("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 $("group").onchange = startLive;
 $("gpx").onclick = downloadGpx;
-render();
+$("sosGpx").onclick = downloadGpx;
+$("file").onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ""; };
+const sosToken = new URLSearchParams(location.search).get("s");
+if (sosToken) showEmergency(sosToken); else render();
 </script>
 </body>
 </html>

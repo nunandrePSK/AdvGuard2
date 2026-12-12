@@ -2,6 +2,7 @@ package com.advguard.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -131,6 +132,9 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(state.recording) {
             if (state.recording) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // A gravar, o ecrã fica na posição em que está (deitar a mota não o faz rodar).
+            requestedOrientation = if (state.recording) ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             tracks = store.list()
         }
         LaunchedEffect(tab) { if (tab == 1) tracks = store.list() }

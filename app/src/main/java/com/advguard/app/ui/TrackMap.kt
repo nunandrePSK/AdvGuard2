@@ -53,6 +53,7 @@ fun TrackMap(
     style: MapStyle,
     recording: List<TrackPoint>,
     viewed: List<TrackPoint>,
+    fitToRoute: Boolean = true,
     follow: Boolean,
     followZoom: Double,
     hasLocationPermission: Boolean,
@@ -185,7 +186,7 @@ fun TrackMap(
     LaunchedEffect(viewed, loadedStyle) {
         val s = loadedStyle ?: return@LaunchedEffect
         s.getSourceAs<GeoJsonSource>(SRC_VIEWED)?.setGeoJson(toFeatures(viewed))
-        if (viewed.size >= 2) {
+        if (fitToRoute && viewed.size >= 2) {
             val bounds = LatLngBounds.Builder()
                 .includes(viewed.map { LatLng(it.lat, it.lon) })
                 .build()

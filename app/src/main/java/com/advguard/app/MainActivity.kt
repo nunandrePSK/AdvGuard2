@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +44,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.advguard.app.data.Gpx
+import com.advguard.app.data.GpxReader
+import com.advguard.app.tracking.FollowMode
+import com.advguard.app.tracking.FollowRepository
+import com.advguard.app.ui.NameDialog
 import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackStore
 import com.advguard.app.data.TrackSummary
@@ -73,10 +80,38 @@ class MainActivity : ComponentActivity() {
         var hasLocation by remember { mutableStateOf(hasLocationPermission()) }
         var tracks by remember { mutableStateOf(emptyList<TrackSummary>()) }
         var viewed by remember { mutableStateOf<Pair<String, List<TrackPoint>>?>(null) }
+        val following by FollowRepository.state.collectAsStateWithLifecycle()
+        // Volta acabada de gravar, à espera de nome.
+        var toName by remember { mutableStateOf<String?>(null) }
+        var wasRecording by remember { mutableStateOf(state.recording) }
+        LaunchedEffect(state.recording) {
+            if (wasRecording && !state.recording && state.points.size >= 2) toName = state.trackId
+            wasRecording = state.recording
+        }
 
         val permissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
         ) { hasLocation = hasLocationPermission() }
+
+        val importLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) { uris ->
+            val n = uris.count { importGpx(it) }
+            tracks = store.list()
+            val msg = when {
+                uris.isEmpty() -> null
+                n == 0 -> "Não encontrei pontos nesse ficheiro"
+                n == 1 -> "1 percurso importado"
+                else -> "$n percursos importados"
+            }
+            msg?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        }
+
+        fun startRecording() {
+            if (hasLocationPermission()) TrackingService.start(this@MainActivity)
+            else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+        }
+
 
         LaunchedEffect(Unit) {
             val wanted = buildList {
@@ -132,32 +167,70 @@ class MainActivity : ComponentActivity() {
                         viewed = viewed?.second.orEmpty(),
                         viewedName = viewed?.first,
                         hasLocationPermission = hasLocation,
-                        onStart = {
-                            if (hasLocationPermission()) TrackingService.start(this@MainActivity)
-                            else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
-                        },
+                        onStart = { startRecording() },
                         onStop = { TrackingService.stop(this@MainActivity) },
                         onClearViewed = { viewed = null },
                         menuVisible = menuVisible,
                         onToggleMenu = { menuVisible = !menuVisible },
+                        following = following,
+                        onBacktrack = {
+                            viewed = null
+                            FollowRepository.start("Voltar ao início", FollowMode.BACKTRACK, state.points.reversed())
+                        },
+                        onStopFollow = { FollowRepository.stop() },
                     )
                 }
                 else -> androidx.compose.foundation.layout.Box(m) {
                     TracksScreen(
                         tracks = tracks,
                         onOpen = { t -> viewed = t.name to store.load(t.id); tab = 0 },
+                        onFollow = { t ->
+                            // Seguir um percurso liga também a gravação, que é o que mantém o GPS e o alarme ativos.
+                            viewed = null
+                            FollowRepository.start(t.name, FollowMode.FOLLOW, store.load(t.id))
+                            if (!state.recording) startRecording()
+                            tab = 0
+                        },
+                        onRename = { t, name -> store.rename(t.id, name); tracks = store.list() },
                         onShare = { t -> shareGpx(t) },
                         onDelete = { t -> store.delete(t.id); tracks = store.list() },
+                        onImport = { importLauncher.launch(arrayOf("*/*")) },
                     )
                 }
             }
           }
         }
+
+        toName?.let { id ->
+            NameDialog(
+                title = "Dar nome à volta",
+                initial = "",
+                placeholder = "Ex.: Porto - Valongo",
+                onSave = { name -> store.rename(id, name); tracks = store.list(); toName = null },
+                onDismiss = { toName = null },
+            )
+        }
     }
+
+    /** Lê um GPX escolhido pelo utilizador e guarda-o como percurso. Devolve true se correu bem. */
+    private fun importGpx(uri: Uri): Boolean = runCatching {
+        val gpx = contentResolver.openInputStream(uri)!!.use { GpxReader.read(it) }
+        if (gpx.points.size < 2) return false
+        val fileName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            ?.substringBeforeLast('.')
+            ?.replace('_', ' ')
+        // A app antiga punha no GPX um nome automático ("AdvRide_..."); aí o nome do ficheiro é mais útil.
+        val name = gpx.name?.takeUnless { it.startsWith("AdvRide_") || it.isBlank() }
+            ?: fileName ?: "Percurso importado"
+        store.import(name, gpx.points)
+        true
+    }.getOrDefault(false)
 
     private fun shareGpx(t: TrackSummary) {
         val dir = File(cacheDir, "exports").apply { mkdirs() }
-        val file = File(dir, "AdvGuard_${t.id}.gpx")
+        val safeName = t.name.replace(Regex("[^\\p{L}\\p{N} _-]+"), "").trim().replace(' ', '_').ifEmpty { t.id }
+        val file = File(dir, "$safeName.gpx")
         file.writeText(Gpx.write(t.name, store.load(t.id)))
         val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
         val send = Intent(Intent.ACTION_SEND)

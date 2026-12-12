@@ -18,10 +18,16 @@ class AdvGuardApp : Application() {
             "Gravação de percurso",
             NotificationManager.IMPORTANCE_LOW,
         ).apply { description = "Mostra que o percurso está a ser gravado" }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val alerts = NotificationChannel(
+            CHANNEL_ALERTS,
+            "Alertas de percurso",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { description = "Avisa quando sais do percurso que estás a seguir" }
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, alerts))
     }
 
     companion object {
         const val CHANNEL_TRACKING = "tracking"
+        const val CHANNEL_ALERTS = "alerts"
     }
 }

@@ -34,6 +34,9 @@ class TrackingService : LifecycleService() {
     private lateinit var locationManager: LocationManager
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastSaved: TrackPoint? = null
+    private lateinit var alarm: Alarm
+    private var offRouteCount = 0
+    private var lastAlarmAt = 0L
 
     private val listener = LocationListener { onLocation(it) }
 
@@ -41,6 +44,7 @@ class TrackingService : LifecycleService() {
         super.onCreate()
         store = TrackStore(this)
         locationManager = getSystemService(LocationManager::class.java)
+        alarm = Alarm(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -79,6 +83,7 @@ class TrackingService : LifecycleService() {
 
     private fun stop() {
         locationManager.removeUpdates(listener)
+        alarm.clear()
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
         TrackingRepository.update { it.copy(recording = false, speedKmh = 0f) }
@@ -103,6 +108,8 @@ class TrackingService : LifecycleService() {
         // Ignora leituras muito imprecisas (por exemplo, logo ao ligar o GPS).
         if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) return
 
+        checkRoute(loc)
+
         val point = TrackPoint(
             time = loc.time,
             lat = loc.latitude,
@@ -124,6 +131,31 @@ class TrackingService : LifecycleService() {
             it.copy(points = it.points + point, distanceM = it.distanceM + moved)
         }
         refreshNotification()
+    }
+
+    /** Compara a posição com o percurso a seguir e dá o alarme se te afastares. */
+    private fun checkRoute(loc: Location) {
+        val follower = FollowRepository.follower ?: run { offRouteCount = 0; return }
+        val progress = follower.progress(loc.latitude, loc.longitude) ?: return
+        val wasOff = FollowRepository.state.value?.offRoute == true
+        val limit = FollowRepository.OFF_ROUTE_M
+
+        // Só dá o alarme ao fim de 3 leituras seguidas fora, para não disparar com um salto do GPS.
+        offRouteCount = if (progress.offRouteM > limit) offRouteCount + 1 else 0
+        val nowOff = when {
+            offRouteCount >= 3 -> true
+            wasOff && progress.offRouteM > limit * 0.7 -> true
+            else -> false
+        }
+
+        val now = System.currentTimeMillis()
+        if (nowOff && (!wasOff || now - lastAlarmAt > ALARM_REPEAT_MS)) {
+            alarm.offRoute(progress.offRouteM)
+            lastAlarmAt = now
+        } else if (!nowOff && wasOff) {
+            alarm.backOnRoute()
+        }
+        FollowRepository.update { it.copy(progress = progress, offRoute = nowOff) }
     }
 
     private fun refreshNotification() {
@@ -151,6 +183,7 @@ class TrackingService : LifecycleService() {
 
     override fun onDestroy() {
         locationManager.removeUpdates(listener)
+        alarm.release()
         wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
     }
@@ -162,6 +195,7 @@ class TrackingService : LifecycleService() {
         private const val MAX_ACCURACY_M = 30f
         private const val MIN_STEP_M = 3.0
         private const val MAX_GAP_MS = 15_000L
+        private const val ALARM_REPEAT_MS = 15_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TrackingService::class.java).setAction(ACTION_START))

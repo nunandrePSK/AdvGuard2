@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AdvGuard: as minhas voltas</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <style>
   :root { --bg:#111; --panel:#1c1c1e; --muted:#9a9aa0; --accent:#ff8f00; --blue:#2979ff; }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:#fff; height:100vh; display:flex; }
   #side { width:340px; display:flex; flex-direction:column; border-right:1px solid #2a2a2e; }
   header { padding:16px; border-bottom:1px solid #2a2a2e; }
@@ -59,8 +62,9 @@ const SUPABASE_URL = "https://quvugmddambunrfkgeni.supabase.co";
 const SUPABASE_KEY = "sb_publishable_zgVTmE_iiAZXf5F4Sob26w_3ujTAcIX";
 // =====================================================================
 
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import maplibregl from "https://cdn.jsdelivr.net/npm/maplibre-gl@5/+esm";
+// As bibliotecas vêm dos <script> no topo (versões fixas, mais fiável que o +esm).
+const { createClient } = window.supabase;
+const maplibregl = window.maplibregl;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);

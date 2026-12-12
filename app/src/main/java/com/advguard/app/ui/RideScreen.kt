@@ -48,6 +48,9 @@ import com.advguard.app.tracking.formatDuration
 import kotlinx.coroutines.delay
 import java.util.Locale
 
+private const val ZOOM_IDLE = 15.5
+private const val ZOOM_RECORDING = 17.0
+
 /** Ecrã principal: mapa + painel com números grandes, pensado para o guiador. */
 @Composable
 fun RideScreen(
@@ -61,6 +64,10 @@ fun RideScreen(
 ) {
     var style by rememberSaveable { mutableStateOf(MapStyle.STREETS) }
     var follow by rememberSaveable { mutableStateOf(true) }
+
+    // Zoom ao seguir: ~500 m de raio parado (como a app antiga), ~200 m a gravar.
+    val followZoom = if (state.recording) ZOOM_RECORDING else ZOOM_IDLE
+    LaunchedEffect(state.recording) { if (state.recording) follow = true }
 
     // Relógio para o tempo decorrido.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -80,6 +87,7 @@ fun RideScreen(
                     recording = state.points,
                     viewed = viewed,
                     follow = follow,
+                    followZoom = followZoom,
                     hasLocationPermission = hasLocationPermission,
                     onFollowChanged = { follow = it },
                     modifier = Modifier.fillMaxSize(),
@@ -128,7 +136,7 @@ fun RideScreen(
 
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
-                panel(Modifier.width(260.dp).fillMaxHeight())
+                panel(Modifier.width(300.dp).fillMaxHeight())
                 map(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
@@ -159,22 +167,16 @@ private fun StatsPanel(
         modifier.background(Color.Black).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (landscape) {
-            Stat("km/h", speed, big = true)
-            Stat("Tempo", formatDuration(elapsedMs))
-            Stat("Distância (km)", dist)
-            Stat("Altitude (m)", alt)
-            Spacer(Modifier.weight(1f))
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat("km/h", speed, Modifier.weight(1f), big = true)
-                Stat("Tempo", formatDuration(elapsedMs), Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat("Distância (km)", dist, Modifier.weight(1f))
-                Stat("Altitude (m)", alt, Modifier.weight(1f))
-            }
+        val compact = landscape
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("km/h", speed, Modifier.weight(1f), big = true, compact = compact)
+            Stat("Tempo", formatDuration(elapsedMs), Modifier.weight(1f), compact = compact)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Distância (km)", dist, Modifier.weight(1f), compact = compact)
+            Stat("Altitude (m)", alt, Modifier.weight(1f), compact = compact)
+        }
+        if (landscape) Spacer(Modifier.weight(1f))
         Text(
             if (state.recording) "GPS $gps" else "Pronto a gravar",
             color = Color.Gray, fontSize = 13.sp,
@@ -184,17 +186,28 @@ private fun StatsPanel(
 }
 
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier = Modifier, big: Boolean = false) {
+private fun Stat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    big: Boolean = false,
+    compact: Boolean = false,
+) {
     Column(
         modifier.fillMaxWidth()
             .background(Color(0xFF1C1C1E), RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, color = Color.Gray, fontSize = 13.sp)
+        Text(label, color = Color.Gray, fontSize = if (compact) 11.sp else 13.sp, maxLines = 1)
         Text(
             value, color = Color.White,
-            fontSize = if (big) 52.sp else 34.sp,
+            fontSize = when {
+                compact && big -> 36.sp
+                compact -> 26.sp
+                big -> 52.sp
+                else -> 34.sp
+            },
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )

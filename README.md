@@ -1,0 +1,31 @@
+# AdvGuard 2
+
+App Android nativa (Kotlin + Jetpack Compose) para andar de mota offroad, bicicleta ou trotinete:
+gravar percursos, seguir percursos existentes e voltar para trás sem te perderes.
+
+## Estado
+
+**Passo 1 (atual):** gravação em segundo plano, mapa (OpenStreetMap, topográfico, satélite),
+lista de percursos guardados no telemóvel e exportação para GPX.
+
+Próximos passos: seguir um GPX com alarme de desvio, deteção de quedas com SMS e chamada,
+e partilha de percursos e posições com amigos (Supabase).
+
+## Como obter a APK
+
+Cada push compila a app no GitHub Actions. Abre o separador **Actions**, escolhe a última
+execução de "Build APK" e descarrega o artefacto `AdvGuard-apk`. Lá dentro está o ficheiro
+`.apk` para instalar no telemóvel.
+
+## Estrutura
+
+```
+app/src/main/java/com/advguard/app/
+  AdvGuardApp.kt          arranque da app (MapLibre, canal de notificações)
+  MainActivity.kt         ecrã principal, permissões, navegação
+  data/                   pontos GPS, gravação em ficheiro, exportação GPX
+  tracking/               serviço que grava o GPS com o ecrã desligado
+  ui/                     mapa (MapLibre) e ecrãs em Compose
+```
+
+Para abrir no Android Studio: File > Open e escolhe esta pasta.

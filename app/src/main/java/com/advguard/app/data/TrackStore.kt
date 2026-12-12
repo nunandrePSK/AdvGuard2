@@ -1,0 +1,68 @@
+package com.advguard.app.data
+
+import android.content.Context
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Resumo de um percurso guardado, para a lista. */
+data class TrackSummary(
+    val id: String,
+    val name: String,
+    val startTime: Long,
+    val durationMs: Long,
+    val distanceM: Double,
+    val pointCount: Int,
+)
+
+/**
+ * Guarda os percursos no telemóvel, um ficheiro CSV por percurso.
+ * Cada ponto é acrescentado ao ficheiro assim que chega, por isso se a app
+ * morrer a meio, o que já foi gravado não se perde.
+ */
+class TrackStore(context: Context) {
+    private val dir = File(context.filesDir, "tracks").apply { mkdirs() }
+
+    fun newTrackId(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+
+    fun fileFor(id: String) = File(dir, "$id.csv")
+
+    fun append(id: String, point: TrackPoint) {
+        fileFor(id).appendText(point.toCsv() + "\n")
+    }
+
+    fun load(id: String): List<TrackPoint> {
+        val f = fileFor(id)
+        if (!f.exists()) return emptyList()
+        return f.readLines().mapNotNull { TrackPoint.fromCsv(it) }
+    }
+
+    fun delete(id: String) {
+        fileFor(id).delete()
+    }
+
+    fun list(): List<TrackSummary> =
+        dir.listFiles { f -> f.extension == "csv" }
+            .orEmpty()
+            .mapNotNull { f ->
+                val id = f.nameWithoutExtension
+                val pts = load(id)
+                if (pts.isEmpty()) return@mapNotNull null
+                TrackSummary(
+                    id = id,
+                    name = displayName(pts.first().time),
+                    startTime = pts.first().time,
+                    durationMs = pts.last().time - pts.first().time,
+                    distanceM = pts.totalDistance(),
+                    pointCount = pts.size,
+                )
+            }
+            .sortedByDescending { it.startTime }
+
+    companion object {
+        fun displayName(time: Long): String =
+            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "PT")).format(Date(time))
+    }
+}

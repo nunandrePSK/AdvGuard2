@@ -1,0 +1,181 @@
+package com.advguard.app.tracking
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.lifecycle.LifecycleService
+import com.advguard.app.AdvGuardApp
+import com.advguard.app.MainActivity
+import com.advguard.app.R
+import com.advguard.app.data.TrackPoint
+import com.advguard.app.data.TrackStore
+import com.advguard.app.data.distanceMeters
+import java.util.Locale
+
+/**
+ * Serviço em primeiro plano que grava o GPS mesmo com o ecrã desligado.
+ * O Android obriga a mostrar uma notificação enquanto ele corre.
+ */
+class TrackingService : LifecycleService() {
+
+    private lateinit var store: TrackStore
+    private lateinit var locationManager: LocationManager
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var lastSaved: TrackPoint? = null
+
+    private val listener = LocationListener { onLocation(it) }
+
+    override fun onCreate() {
+        super.onCreate()
+        store = TrackStore(this)
+        locationManager = getSystemService(LocationManager::class.java)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            ACTION_START -> start()
+            ACTION_STOP -> stop()
+        }
+        return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission", "WakelockTimeout")
+    private fun start() {
+        if (TrackingRepository.state.value.recording) return
+
+        ServiceCompat.startForeground(
+            this, NOTIFICATION_ID, buildNotification("A iniciar…"),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+        )
+
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AdvGuard:tracking")
+            .apply { acquire() }
+
+        val id = store.newTrackId()
+        lastSaved = null
+        TrackingRepository.update {
+            TrackingState(recording = true, trackId = id, startTime = System.currentTimeMillis())
+        }
+
+        // Pede uma posição por segundo ao GPS.
+        locationManager.requestLocationUpdates(
+            LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper(),
+        )
+    }
+
+    private fun stop() {
+        locationManager.removeUpdates(listener)
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+        TrackingRepository.update { it.copy(recording = false, speedKmh = 0f) }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun onLocation(loc: Location) {
+        val state = TrackingRepository.state.value
+        val id = state.trackId ?: return
+        val speedKmh = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
+
+        // Atualiza sempre a velocidade e a precisão no ecrã.
+        TrackingRepository.update {
+            it.copy(
+                speedKmh = speedKmh,
+                altitudeM = if (loc.hasAltitude()) loc.altitude else it.altitudeM,
+                accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
+            )
+        }
+
+        // Ignora leituras muito imprecisas (por exemplo, logo ao ligar o GPS).
+        if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) return
+
+        val point = TrackPoint(
+            time = loc.time,
+            lat = loc.latitude,
+            lon = loc.longitude,
+            alt = if (loc.hasAltitude()) loc.altitude else null,
+            speed = if (loc.hasSpeed()) loc.speed else null,
+            accuracy = if (loc.hasAccuracy()) loc.accuracy else null,
+        )
+
+        // Parado, o GPS "dança": só guarda se andou alguns metros ou passou algum tempo.
+        val prev = lastSaved
+        val moved = prev?.let { distanceMeters(it, point) } ?: 0.0
+        if (prev != null && moved < MIN_STEP_M && point.time - prev.time < MAX_GAP_MS) return
+
+        store.append(id, point)
+        lastSaved = point
+        TrackingRepository.update {
+            it.copy(points = it.points + point, distanceM = it.distanceM + moved)
+        }
+        refreshNotification()
+    }
+
+    private fun refreshNotification() {
+        val s = TrackingRepository.state.value
+        val text = String.format(Locale("pt", "PT"), "%.2f km · %s", s.distanceM / 1000, formatDuration(System.currentTimeMillis() - s.startTime))
+        if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(text)) }
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(this, AdvGuardApp.CHANNEL_TRACKING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("A gravar percurso")
+            .setContentText(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        locationManager.removeUpdates(listener)
+        wakeLock?.takeIf { it.isHeld }?.release()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val ACTION_START = "start"
+        private const val ACTION_STOP = "stop"
+        private const val NOTIFICATION_ID = 1
+        private const val MAX_ACCURACY_M = 30f
+        private const val MIN_STEP_M = 3.0
+        private const val MAX_GAP_MS = 15_000L
+
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, TrackingService::class.java).setAction(ACTION_START))
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, TrackingService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}
+
+fun formatDuration(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.US, "%02d:%02d", m, s)
+}

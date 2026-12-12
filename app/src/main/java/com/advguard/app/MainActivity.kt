@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private fun App() {
         val state by TrackingRepository.state.collectAsStateWithLifecycle()
         var tab by rememberSaveable { mutableStateOf(0) }
+        var menuVisible by rememberSaveable { mutableStateOf(true) }
+        val showMenu = menuVisible || tab != 0
         var hasLocation by remember { mutableStateOf(hasLocationPermission()) }
         var tracks by remember { mutableStateOf(emptyList<TrackSummary>()) }
         var viewed by remember { mutableStateOf<Pair<String, List<TrackPoint>>?>(null) }
@@ -99,7 +101,7 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             containerColor = Color.Black,
             bottomBar = {
-                if (!landscape) NavigationBar(containerColor = Color(0xFF111111)) {
+                if (!landscape && showMenu) NavigationBar(containerColor = Color(0xFF111111)) {
                     NavigationBarItem(
                         selected = tab == 0, onClick = { tab = 0 },
                         icon = { Icon(Icons.Filled.TwoWheeler, null) }, label = { Text("Andar") },
@@ -112,7 +114,7 @@ class MainActivity : ComponentActivity() {
             },
         ) { padding ->
           Row(Modifier.fillMaxSize().padding(padding)) {
-            if (landscape) NavigationRail(containerColor = Color(0xFF111111)) {
+            if (landscape && showMenu) NavigationRail(containerColor = Color(0xFF111111)) {
                 NavigationRailItem(
                     selected = tab == 0, onClick = { tab = 0 },
                     icon = { Icon(Icons.Filled.TwoWheeler, null) }, label = { Text("Andar") },
@@ -136,6 +138,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onStop = { TrackingService.stop(this@MainActivity) },
                         onClearViewed = { viewed = null },
+                        menuVisible = menuVisible,
+                        onToggleMenu = { menuVisible = !menuVisible },
                     )
                 }
                 else -> androidx.compose.foundation.layout.Box(m) {

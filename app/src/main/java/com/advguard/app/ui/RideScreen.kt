@@ -1,6 +1,16 @@
 package com.advguard.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.advguard.app.data.Odometer
+import com.advguard.app.data.OdometerValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,7 +71,10 @@ fun RideScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onClearViewed: () -> Unit,
+    menuVisible: Boolean,
+    onToggleMenu: () -> Unit,
 ) {
+    val odo by Odometer.values.collectAsStateWithLifecycle()
     var style by rememberSaveable { mutableStateOf(MapStyle.STREETS) }
     var follow by rememberSaveable { mutableStateOf(true) }
 
@@ -99,6 +112,12 @@ fun RideScreen(
                     SmallFloatingActionButton(onClick = { style = style.next() }) {
                         Icon(Icons.Filled.Layers, contentDescription = "Mudar mapa")
                     }
+                    SmallFloatingActionButton(onClick = onToggleMenu) {
+                        Icon(
+                            if (menuVisible) Icons.Filled.Fullscreen else Icons.Filled.FullscreenExit,
+                            contentDescription = if (menuVisible) "Esconder menu" else "Mostrar menu",
+                        )
+                    }
                     SmallFloatingActionButton(onClick = { follow = !follow }) {
                         Icon(
                             if (follow) Icons.Filled.MyLocation else Icons.Outlined.LocationSearching,
@@ -131,7 +150,7 @@ fun RideScreen(
         }
         val elapsed = if (state.recording) now - state.startTime else 0L
         val panel: @Composable (Modifier) -> Unit = { m ->
-            StatsPanel(state, elapsed, landscape, onStart, onStop, m)
+            StatsPanel(state, odo, elapsed, landscape, onStart, onStop, m)
         }
 
         if (landscape) {
@@ -151,6 +170,7 @@ fun RideScreen(
 @Composable
 private fun StatsPanel(
     state: TrackingState,
+    odo: OdometerValues,
     elapsedMs: Long,
     landscape: Boolean,
     onStart: () -> Unit,
@@ -161,6 +181,9 @@ private fun StatsPanel(
     val speed = String.format(pt, "%.0f", state.speedKmh)
     val dist = String.format(pt, "%.2f", state.distanceM / 1000)
     val alt = state.altitudeM?.let { String.format(pt, "%.0f", it) } ?: "--"
+    val refill = String.format(pt, "%.1f", odo.sinceRefillM / 1000)
+    val total = String.format(pt, "%.1f", odo.totalM / 1000)
+    var confirmRefill by remember { mutableStateOf(false) }
     val gps = state.accuracyM?.let { String.format(pt, "±%.0f m", it) } ?: "sem GPS"
 
     Column(
@@ -176,12 +199,31 @@ private fun StatsPanel(
             Stat("Distância (km)", dist, Modifier.weight(1f), compact = compact)
             Stat("Altitude (m)", alt, Modifier.weight(1f), compact = compact)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat(
+                "Desde atestar", refill, Modifier.weight(1f), compact = compact,
+                icon = Icons.Filled.LocalGasStation, onClick = { confirmRefill = true },
+            )
+            Stat("Total (km)", total, Modifier.weight(1f), compact = compact)
+        }
         if (landscape) Spacer(Modifier.weight(1f))
         Text(
             if (state.recording) "GPS $gps" else "Pronto a gravar",
-            color = Color.Gray, fontSize = 13.sp,
+            color = Color.Gray, fontSize = if (compact) 11.sp else 13.sp,
         )
-        RecordButton(state.recording, onStart, onStop)
+        RecordButton(state.recording, compact, onStart, onStop)
+    }
+
+    if (confirmRefill) {
+        AlertDialog(
+            onDismissRequest = { confirmRefill = false },
+            title = { Text("Atestaste?") },
+            text = { Text("O contador \"Desde atestar\" volta a zero. Estava em $refill km.") },
+            confirmButton = {
+                TextButton(onClick = { Odometer.resetRefill(); confirmRefill = false }) { Text("Pôr a zero") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRefill = false }) { Text("Cancelar") } },
+        )
     }
 }
 
@@ -192,19 +234,32 @@ private fun Stat(
     modifier: Modifier = Modifier,
     big: Boolean = false,
     compact: Boolean = false,
+    icon: ImageVector? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier.fillMaxWidth()
-            .background(Color(0xFF1C1C1E), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .background(
+                if (onClick != null) Color(0xFF2C2C30) else Color(0xFF1C1C1E),
+                RoundedCornerShape(10.dp),
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = if (compact) 3.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (icon != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = Color(0xFFFF8F00), modifier = Modifier.size(if (compact) 14.dp else 16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(label, color = Color.Gray, fontSize = if (compact) 11.sp else 13.sp, maxLines = 1)
+            }
+        } else
         Text(label, color = Color.Gray, fontSize = if (compact) 11.sp else 13.sp, maxLines = 1)
         Text(
             value, color = Color.White,
             fontSize = when {
-                compact && big -> 36.sp
-                compact -> 26.sp
+                compact && big -> 30.sp
+                compact -> 22.sp
                 big -> 52.sp
                 else -> 34.sp
             },
@@ -215,10 +270,10 @@ private fun Stat(
 }
 
 @Composable
-private fun RecordButton(recording: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
+private fun RecordButton(recording: Boolean, compact: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
     Button(
         onClick = if (recording) onStop else onStart,
-        modifier = Modifier.fillMaxWidth().height(64.dp),
+        modifier = Modifier.fillMaxWidth().height(if (compact) 52.dp else 64.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (recording) Color(0xFFD32F2F) else Color(0xFF2E7D32),

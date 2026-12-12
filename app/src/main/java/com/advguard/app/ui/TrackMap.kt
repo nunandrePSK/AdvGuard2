@@ -149,10 +149,10 @@ fun TrackMap(
         val lc = m.locationComponent
         if (!lc.isLocationComponentActivated) return@LaunchedEffect
         lc.cameraMode = if (follow) CameraMode.TRACKING_GPS else CameraMode.NONE
-        if (follow) lc.zoomWhileTracking(followZoom)
     }
 
     // Aproxima quando começa a gravar (e volta ao zoom normal quando pára).
+    // Fora disso, o zoom que escolheres com os dedos mantém-se, mesmo ao voltar a seguir.
     LaunchedEffect(followZoom) {
         val lc = map?.locationComponent ?: return@LaunchedEffect
         if (lc.isLocationComponentActivated && lc.cameraMode != CameraMode.NONE) {

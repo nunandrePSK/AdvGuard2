@@ -18,6 +18,7 @@ import androidx.lifecycle.LifecycleService
 import com.advguard.app.AdvGuardApp
 import com.advguard.app.MainActivity
 import com.advguard.app.R
+import com.advguard.app.data.Odometer
 import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackStore
 import com.advguard.app.data.distanceMeters
@@ -117,6 +118,7 @@ class TrackingService : LifecycleService() {
         if (prev != null && moved < MIN_STEP_M && point.time - prev.time < MAX_GAP_MS) return
 
         store.append(id, point)
+        Odometer.add(moved)
         lastSaved = point
         TrackingRepository.update {
             it.copy(points = it.points + point, distanceM = it.distanceM + moved)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -239,7 +240,12 @@ private fun StatsPanel(
             )
             Stat("Total (km)", total, Modifier.weight(1f), compact = compact)
         }
-        if (landscape) Spacer(Modifier.weight(1f))
+        // Inclinómetro: em paisagem ocupa o espaço que sobrar; em retrato tem altura fixa.
+        if (landscape) {
+            Inclinometer(state.recording, Modifier.fillMaxWidth().weight(1f).heightIn(max = 90.dp), compact = true)
+        } else {
+            Inclinometer(state.recording, Modifier.fillMaxWidth().height(80.dp))
+        }
         Text(
             when {
                 !state.recording -> "Pronto a gravar"

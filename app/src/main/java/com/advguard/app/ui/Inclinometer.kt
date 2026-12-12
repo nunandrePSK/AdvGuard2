@@ -67,11 +67,16 @@ fun Inclinometer(recording: Boolean, modifier: Modifier = Modifier, compact: Boo
         val display = context.getSystemService(WindowManager::class.java).defaultDisplay
         val g = FloatArray(3)
         var ready = false
+        var lastUi = 0L
         val listener = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
                 // Média lenta para a vibração do motor não fazer a agulha dançar.
                 if (!ready) { e.values.copyInto(g, 0, 0, 3); ready = true }
-                else for (i in 0..2) g[i] += 0.08f * (e.values[i] - g[i])
+                else for (i in 0..2) g[i] += 0.03f * (e.values[i] - g[i])
+                // O ecrã só atualiza 2 vezes por segundo, para ser legível a andar.
+                val now = System.currentTimeMillis()
+                if (now - lastUi < 500) return
+                lastUi = now
                 // Passa para as coordenadas do ecrã, conforme a rotação (retrato/paisagem).
                 val (sx, sy) = when (display.rotation) {
                     Surface.ROTATION_90 -> -g[1] to g[0]
@@ -79,8 +84,9 @@ fun Inclinometer(recording: Boolean, modifier: Modifier = Modifier, compact: Boo
                     Surface.ROTATION_270 -> g[1] to -g[0]
                     else -> g[0] to g[1]
                 }
-                rawRoll = Math.toDegrees(atan2(sx, sy).toDouble()).toFloat()
-                rawPitch = Math.toDegrees(atan2(g[2], hypot(sx, sy)).toDouble()).toFloat()
+                // Arredonda ao grau: evita a agulha a tremer com variações mínimas.
+                rawRoll = Math.round(Math.toDegrees(atan2(sx, sy).toDouble())).toFloat()
+                rawPitch = Math.round(Math.toDegrees(atan2(g[2], hypot(sx, sy)).toDouble())).toFloat()
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }

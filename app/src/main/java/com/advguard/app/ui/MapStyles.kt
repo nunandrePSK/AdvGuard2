@@ -36,6 +36,7 @@ object MapStyleSources {
         return """
             {
               "version": 8,
+              "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
               "sources": {
                 "raster": {
                   "type": "raster",

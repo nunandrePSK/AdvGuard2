@@ -17,6 +17,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // Ligação ao Supabase (em gradle.properties). A chave "publishable" é feita para ir dentro de apps.
+        buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("supabaseUrl").getOrElse("")}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${providers.gradleProperty("supabaseKey").getOrElse("")}\"")
     }
 
     signingConfigs {
@@ -46,6 +50,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

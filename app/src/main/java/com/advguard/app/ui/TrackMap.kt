@@ -29,7 +29,11 @@ import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import com.advguard.app.cloud.Friend
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -40,6 +44,7 @@ import org.maplibre.geojson.Point
 
 private const val SRC_RECORDING = "recording-src"
 private const val SRC_VIEWED = "viewed-src"
+private const val SRC_FRIENDS = "friends-src"
 
 /**
  * O mapa MapLibre embrulhado para o Compose.
@@ -53,6 +58,7 @@ fun TrackMap(
     style: MapStyle,
     recording: List<TrackPoint>,
     viewed: List<TrackPoint>,
+    friends: List<Friend> = emptyList(),
     fitToRoute: Boolean = true,
     follow: Boolean,
     followZoom: Double,
@@ -122,6 +128,28 @@ fun TrackMap(
             s.addLayer(lineLayer("viewed-line", SRC_VIEWED, "#2979FF", 6f))
             s.addSource(GeoJsonSource(SRC_RECORDING))
             s.addLayer(lineLayer("recording-line", SRC_RECORDING, "#FF6D00", 5f))
+            // Amigos do grupo: bola verde com o nome por baixo.
+            s.addSource(GeoJsonSource(SRC_FRIENDS))
+            s.addLayer(
+                CircleLayer("friends-dot", SRC_FRIENDS).withProperties(
+                    PropertyFactory.circleRadius(8f),
+                    PropertyFactory.circleColor(Color.parseColor("#00C853")),
+                    PropertyFactory.circleStrokeColor(Color.WHITE),
+                    PropertyFactory.circleStrokeWidth(2f),
+                )
+            )
+            s.addLayer(
+                SymbolLayer("friends-name", SRC_FRIENDS).withProperties(
+                    PropertyFactory.textField(Expression.get("name")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
+                    PropertyFactory.textSize(13f),
+                    PropertyFactory.textOffset(arrayOf(0f, 1.4f)),
+                    PropertyFactory.textColor(Color.WHITE),
+                    PropertyFactory.textHaloColor(Color.BLACK),
+                    PropertyFactory.textHaloWidth(1.5f),
+                    PropertyFactory.textAllowOverlap(true),
+                )
+            )
             loadedStyle = s
         }
     }
@@ -175,6 +203,14 @@ fun TrackMap(
         if (lc.isLocationComponentActivated && lc.cameraMode != CameraMode.NONE) {
             lc.zoomWhileTracking(followZoom)
         }
+    }
+
+    // Posição dos amigos.
+    LaunchedEffect(friends, loadedStyle) {
+        val features = friends.map { f ->
+            Feature.fromGeometry(Point.fromLngLat(f.lon, f.lat)).apply { addStringProperty("name", f.name) }
+        }
+        loadedStyle?.getSourceAs<GeoJsonSource>(SRC_FRIENDS)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
     // Desenha o percurso em gravação.

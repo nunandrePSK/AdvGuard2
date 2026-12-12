@@ -23,6 +23,11 @@ import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackStore
 import com.advguard.app.data.distanceMeters
 import com.advguard.app.safety.CrashDetector
+import com.advguard.app.cloud.Cloud
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.advguard.app.safety.Emergency
 import com.advguard.app.safety.SafetySettings
 import java.util.Locale
@@ -41,6 +46,7 @@ class TrackingService : LifecycleService() {
     private var offRouteCount = 0
     private var lastAlarmAt = 0L
     private var crashDetector: CrashDetector? = null
+    private var liveJob: Job? = null
 
     private val listener = LocationListener { onLocation(it) }
 
@@ -89,6 +95,21 @@ class TrackingService : LifecycleService() {
         }
         TrackingRepository.update { it.copy(crashDetection = crashDetector != null) }
 
+        // Partilha da posição com o grupo, de 15 em 15 segundos.
+        liveJob = lifecycleScope.launch {
+            while (true) {
+                val c = Cloud.settings.value
+                val loc = Emergency.lastLocation
+                if (Cloud.ready && c.shareLive && c.groupId != null) {
+                    runCatching {
+                        if (loc != null) Cloud.publishPosition(loc.latitude, loc.longitude, Emergency.lastSpeedKmh, if (loc.hasBearing()) loc.bearing else null)
+                        Cloud.refreshFriends()
+                    }
+                }
+                delay(15_000)
+            }
+        }
+
         // Pede uma posição por segundo ao GPS.
         locationManager.requestLocationUpdates(
             LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper(),
@@ -96,6 +117,9 @@ class TrackingService : LifecycleService() {
     }
 
     private fun stop() {
+        liveJob?.cancel()
+        liveJob = null
+        Cloud.clearFriends()
         crashDetector?.stop()
         crashDetector = null
         locationManager.removeUpdates(listener)

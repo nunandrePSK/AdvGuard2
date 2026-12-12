@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdvGuard: as minhas voltas</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+<style>
+  :root { --bg:#111; --panel:#1c1c1e; --muted:#9a9aa0; --accent:#ff8f00; --blue:#2979ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:#fff; height:100vh; display:flex; }
+  #side { width:340px; display:flex; flex-direction:column; border-right:1px solid #2a2a2e; }
+  header { padding:16px; border-bottom:1px solid #2a2a2e; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .muted { color:var(--muted); font-size:13px; }
+  #list { overflow:auto; flex:1; padding:8px; }
+  .track { background:var(--panel); border-radius:10px; padding:10px 12px; margin-bottom:6px; cursor:pointer; }
+  .track:hover, .track.sel { outline:2px solid var(--blue); }
+  .track b { display:block; font-weight:600; }
+  #map { flex:1; }
+  form { display:flex; flex-direction:column; gap:8px; padding:16px; }
+  input, select, button { font:inherit; padding:9px 10px; border-radius:8px; border:1px solid #333; background:#000; color:#fff; }
+  button { background:var(--accent); border:none; color:#000; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid #333; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .friend { background:#00c853; width:14px; height:14px; border-radius:50%; border:2px solid #fff; }
+  .flabel { color:#fff; font-size:12px; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:nowrap; margin-top:2px; }
+  #err { color:#ef5350; font-size:13px; min-height:1em; }
+</style>
+</head>
+<body>
+<div id="side">
+  <header>
+    <h1>AdvGuard</h1>
+    <div class="muted" id="who">As tuas voltas e os amigos ao vivo</div>
+  </header>
+  <form id="login" hidden>
+    <input id="email" type="email" placeholder="Email" required>
+    <input id="pw" type="password" placeholder="Password" required>
+    <button>Entrar</button>
+    <div id="err"></div>
+  </form>
+  <div id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div style="padding:8px 16px" class="row">
+      <select id="group" style="flex:1"><option value="">Sem grupo ao vivo</option></select>
+      <button class="ghost" id="logout" type="button">Sair</button>
+    </div>
+    <div style="padding:0 16px 8px" class="row">
+      <button class="ghost" id="gpx" type="button" disabled style="flex:1">Descarregar GPX da volta</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<div id="map"></div>
+
+<script type="module">
+// ===== Configuração: o mesmo Project URL e publishable key da app =====
+const SUPABASE_URL = "https://quvugmddambunrfkgeni.supabase.co";
+const SUPABASE_KEY = "sb_publishable_zgVTmE_iiAZXf5F4Sob26w_3ujTAcIX";
+// =====================================================================
+
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import maplibregl from "https://cdn.jsdelivr.net/npm/maplibre-gl@5/+esm";
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+const fmtKm = (m) => (m / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 1 }) + " km";
+const fmtDur = (ms) => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; };
+
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: [-8.4, 41.2], zoom: 9,
+});
+map.addControl(new maplibregl.NavigationControl());
+map.on("load", () => {
+  map.addSource("track", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "track", type: "line", source: "track",
+    paint: { "line-color": "#2979ff", "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
+});
+
+let current = null;        // volta selecionada, com os pontos
+let friendMarkers = [];
+let liveTimer = null;
+
+async function showTrack(t, el) {
+  document.querySelectorAll(".track.sel").forEach((e) => e.classList.remove("sel"));
+  el.classList.add("sel");
+  const { data, error } = await sb.from("tracks").select("name, points").eq("id", t.id).single();
+  if (error) return alert(error.message);
+  current = { ...t, points: data.points };
+  const coords = data.points.map((p) => [p[1], p[0]]);
+  map.getSource("track").setData({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
+  const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+  map.fitBounds(b, { padding: 60 });
+  $("gpx").disabled = false;
+}
+
+async function loadTracks() {
+  const { data, error } = await sb.from("tracks").select("id, name, started_at, distance_m, duration_ms").order("started_at", { ascending: false });
+  const list = $("list");
+  list.innerHTML = "";
+  if (error) { list.textContent = error.message; return; }
+  if (!data.length) { list.innerHTML = '<div class="muted" style="padding:8px">Ainda não há voltas na nuvem. Envia-as a partir da app (Conta).</div>'; return; }
+  for (const t of data) {
+    const el = document.createElement("div");
+    el.className = "track";
+    const d = new Date(t.started_at).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" });
+    el.innerHTML = `<b></b><span class="muted">${d} · ${fmtKm(t.distance_m)} · ${fmtDur(t.duration_ms)}</span>`;
+    el.querySelector("b").textContent = t.name;
+    el.onclick = () => showTrack(t, el);
+    list.appendChild(el);
+  }
+}
+
+async function loadGroups() {
+  const { data } = await sb.from("groups").select("id, name").order("created_at");
+  const sel = $("group");
+  for (const g of data || []) sel.add(new Option(g.name, g.id));
+  if (data?.length) { sel.value = data[0].id; startLive(); }
+}
+
+async function refreshFriends() {
+  friendMarkers.forEach((m) => m.remove());
+  friendMarkers = [];
+  const group = $("group").value;
+  if (!group) return;
+  const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { data: pos } = await sb.from("live_positions").select("user_id, lat, lon, speed_kmh, updated_at").eq("group_id", group).gte("updated_at", since);
+  if (!pos?.length) return;
+  const { data: prof } = await sb.from("profiles").select("id, name").in("id", pos.map((p) => p.user_id));
+  const names = Object.fromEntries((prof || []).map((p) => [p.id, p.name]));
+  for (const p of pos) {
+    const el = document.createElement("div");
+    el.style.cssText = "display:flex;flex-direction:column;align-items:center";
+    const ago = Math.round((Date.now() - new Date(p.updated_at)) / 60000);
+    el.innerHTML = `<div class="friend"></div><div class="flabel"></div>`;
+    el.querySelector(".flabel").textContent = `${names[p.user_id] || "Amigo"} · ${ago ? ago + " min" : "agora"}`;
+    friendMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map));
+  }
+}
+
+function startLive() {
+  clearInterval(liveTimer);
+  refreshFriends();
+  liveTimer = setInterval(refreshFriends, 15000);
+}
+
+function downloadGpx() {
+  if (!current) return;
+  const esc = (s) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+  const pts = current.points.map((p) =>
+    `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n");
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AdvGuard" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(current.name)}</name><trkseg>\n${pts}\n</trkseg></trk></gpx>`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" }));
+  a.download = current.name.replace(/[\\/:*?"<>|]/g, "") + ".gpx";
+  a.click();
+}
+
+async function render() {
+  const { data: { session } } = await sb.auth.getSession();
+  $("login").hidden = !!session;
+  $("app").hidden = !session;
+  $("app").style.display = session ? "flex" : "none";
+  if (session) {
+    $("who").textContent = session.user.email;
+    loadTracks();
+    loadGroups();
+  }
+}
+
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  $("err").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value, password: $("pw").value });
+  if (error) $("err").textContent = error.message === "Invalid login credentials" ? "Email ou password errados" : error.message;
+  else render();
+};
+$("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$("group").onchange = startLive;
+$("gpx").onclick = downloadGpx;
+render();
+</script>
+</body>
+</html>

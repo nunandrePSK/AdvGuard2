@@ -41,6 +41,29 @@ class TrackStore(context: Context) {
 
     fun delete(id: String) {
         fileFor(id).delete()
+        nameFile(id).delete()
+    }
+
+    /** O nome da volta fica num pequeno ficheiro ao lado dos pontos. */
+    private fun nameFile(id: String) = File(dir, "$id.name")
+
+    fun rename(id: String, name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) nameFile(id).delete() else nameFile(id).writeText(clean)
+    }
+
+    fun nameOf(id: String, fallbackTime: Long): String =
+        nameFile(id).takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: displayName(fallbackTime)
+
+    /** Guarda um percurso importado (por exemplo de um GPX) e devolve o id. */
+    fun import(name: String, points: List<TrackPoint>): String {
+        var id = "imp_" + newTrackId()
+        var n = 1
+        while (fileFor(id).exists()) id = "imp_" + newTrackId() + "_" + n++
+        fileFor(id).writeText(points.joinToString("") { it.toCsv() + "\n" })
+        rename(id, name)
+        return id
     }
 
     fun list(): List<TrackSummary> =
@@ -52,7 +75,7 @@ class TrackStore(context: Context) {
                 if (pts.isEmpty()) return@mapNotNull null
                 TrackSummary(
                     id = id,
-                    name = displayName(pts.first().time),
+                    name = nameOf(id, pts.first().time),
                     startTime = pts.first().time,
                     durationMs = pts.last().time - pts.first().time,
                     distanceM = pts.totalDistance(),

@@ -10,6 +10,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.advguard.app.data.Odometer
+import com.advguard.app.tracking.FollowMode
+import com.advguard.app.tracking.FollowState
+import androidx.compose.material.icons.automirrored.filled.Undo
 import org.maplibre.android.camera.CameraPosition
 import com.advguard.app.data.OdometerValues
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +78,9 @@ fun RideScreen(
     onClearViewed: () -> Unit,
     menuVisible: Boolean,
     onToggleMenu: () -> Unit,
+    following: FollowState?,
+    onBacktrack: () -> Unit,
+    onStopFollow: () -> Unit,
 ) {
     val odo by Odometer.values.collectAsStateWithLifecycle()
     var style by rememberSaveable { mutableStateOf(MapStyle.STREETS) }
@@ -113,7 +119,8 @@ fun RideScreen(
                 TrackMap(
                     style = style,
                     recording = state.points,
-                    viewed = viewed,
+                    viewed = following?.route ?: viewed,
+                    fitToRoute = following == null,
                     follow = follow,
                     followZoom = followZoom,
                     hasLocationPermission = hasLocationPermission,
@@ -142,6 +149,12 @@ fun RideScreen(
                             contentDescription = "Seguir posição",
                         )
                     }
+                    // Voltar para trás pelo próprio rasto: só faz sentido a gravar e sem outro percurso.
+                    if (state.recording && following == null && state.points.size >= 2) {
+                        SmallFloatingActionButton(onClick = onBacktrack, containerColor = Color(0xFF2979FF)) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Voltar para trás")
+                        }
+                    }
                 }
                 Text(
                     style.label,
@@ -151,7 +164,9 @@ fun RideScreen(
                         .background(Color(0x99000000), RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                if (viewedName != null) {
+                if (following != null) {
+                    FollowBanner(following, state.recording, onStopFollow, Modifier.align(Alignment.BottomCenter))
+                } else if (viewedName != null) {
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp)
                             .background(Color(0xCC2979FF), RoundedCornerShape(20.dp))
@@ -303,5 +318,33 @@ private fun RecordButton(recording: Boolean, compact: Boolean, onStart: () -> Un
         )
         Spacer(Modifier.width(8.dp))
         Text(if (recording) "Parar" else "Gravar", fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** Faixa em baixo do mapa com o percurso que estou a seguir. */
+@Composable
+private fun FollowBanner(f: FollowState, recording: Boolean, onStop: () -> Unit, modifier: Modifier) {
+    val pt = Locale.forLanguageTag("pt-PT")
+    val p = f.progress
+    val bg = if (f.offRoute) Color(0xEED32F2F) else Color(0xDD2979FF)
+    val title = if (f.mode == FollowMode.BACKTRACK) "A voltar ao início" else f.name
+    val detail = when {
+        !recording -> "Começa a gravar para ativar o alarme"
+        p == null -> "À espera do GPS…"
+        f.offRoute -> String.format(pt, "FORA DO PERCURSO · %.0f m da linha", p.offRouteM)
+        else -> String.format(pt, "Faltam %.1f km", p.remainingM / 1000)
+    }
+    Row(
+        modifier.padding(12.dp).background(bg, RoundedCornerShape(16.dp))
+            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(detail, color = Color.White, fontSize = if (f.offRoute) 16.sp else 14.sp, fontWeight = if (f.offRoute) FontWeight.Bold else FontWeight.Normal)
+        }
+        androidx.compose.material3.IconButton(onClick = onStop) {
+            Icon(Icons.Filled.Close, contentDescription = "Deixar de seguir", tint = Color.White)
+        }
     }
 }

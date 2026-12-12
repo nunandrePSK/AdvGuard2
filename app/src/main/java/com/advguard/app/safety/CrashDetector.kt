@@ -21,7 +21,7 @@ import kotlin.math.sqrt
 class CrashDetector(
     context: Context,
     private val sensitivity: () -> Sensitivity,
-    private val onCrash: (reason: String) -> Unit,
+    private val onCrash: (reason: String, test: Boolean) -> Unit,
 ) : SensorEventListener {
 
     private val sensors = context.getSystemService(SensorManager::class.java)
@@ -41,6 +41,7 @@ class CrashDetector(
     private var stillSince = 0L
     private var candidate: String? = null
     private var lastTriggerAt = 0L
+    private var testUntil = 0L
 
     fun start() {
         sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
@@ -52,6 +53,19 @@ class CrashDetector(
         sensors.unregisterListener(this)
         candidate = null
         stillSince = 0L
+    }
+
+    /**
+     * Modo de teste: faz de conta que se vinha a andar com o telemóvel na posição atual.
+     * Durante 60 s basta deitá-lo (ou dar-lhe uma pancada) e deixá-lo quieto para disparar.
+     * O alarme aparece mas não envia nada.
+     */
+    fun testArm() {
+        val now = System.currentTimeMillis()
+        if (gravityReady) { gravity.copyInto(ridingGravity); ridingReady = true }
+        lastMovingAt = now
+        lastTriggerAt = 0L
+        testUntil = now + RECENT_MOVING_MS
     }
 
     /** O serviço chama isto a cada posição GPS. */
@@ -116,7 +130,9 @@ class CrashDetector(
             candidate = null
             peakG = 0f
             lastMovingAt = 0L   // só volta a armar depois de voltar a andar
-            onCrash(reason)
+            val test = now < testUntil
+            testUntil = 0L
+            onCrash(reason, test)
         }
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.advguard.app.data.Odometer
+import com.advguard.app.cloud.Cloud
 import com.advguard.app.tracking.FollowMode
 import com.advguard.app.tracking.FollowState
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -84,6 +85,7 @@ fun RideScreen(
     onStopFollow: () -> Unit,
 ) {
     val odo by Odometer.values.collectAsStateWithLifecycle()
+    val friends by Cloud.friends.collectAsStateWithLifecycle()
     var style by rememberSaveable { mutableStateOf(MapStyle.STREETS) }
     var follow by rememberSaveable { mutableStateOf(true) }
 
@@ -121,6 +123,7 @@ fun RideScreen(
                     style = style,
                     recording = state.points,
                     viewed = following?.route ?: viewed,
+                    friends = friends,
                     fitToRoute = following == null,
                     follow = follow,
                     followZoom = followZoom,

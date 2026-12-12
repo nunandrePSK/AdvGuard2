@@ -49,6 +49,12 @@ import com.advguard.app.data.GpxReader
 import com.advguard.app.tracking.FollowMode
 import com.advguard.app.tracking.FollowRepository
 import com.advguard.app.ui.NameDialog
+import com.advguard.app.ui.AccountScreen
+import com.advguard.app.cloud.Cloud
+import com.advguard.app.cloud.Supabase
+import androidx.compose.material.icons.filled.Person
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.advguard.app.ui.SafetyScreen
 import com.advguard.app.ui.CrashOverlay
 import com.advguard.app.safety.CrashState
@@ -87,6 +93,7 @@ class MainActivity : ComponentActivity() {
         var tracks by remember { mutableStateOf(emptyList<TrackSummary>()) }
         var viewed by remember { mutableStateOf<Pair<String, List<TrackPoint>>?>(null) }
         val following by FollowRepository.state.collectAsStateWithLifecycle()
+        val cloudUser by Supabase.user.collectAsStateWithLifecycle()
         // Volta acabada de gravar, à espera de nome.
         var toName by remember { mutableStateOf<String?>(null) }
         var wasRecording by remember { mutableStateOf(state.recording) }
@@ -158,6 +165,10 @@ class MainActivity : ComponentActivity() {
                         selected = tab == 2, onClick = { tab = 2 },
                         icon = { Icon(Icons.Filled.Shield, null) }, label = { Text("Segurança") },
                     )
+                    NavigationBarItem(
+                        selected = tab == 3, onClick = { tab = 3 },
+                        icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Conta") },
+                    )
                 }
             },
         ) { padding ->
@@ -174,6 +185,10 @@ class MainActivity : ComponentActivity() {
                 NavigationRailItem(
                     selected = tab == 2, onClick = { tab = 2 },
                     icon = { Icon(Icons.Filled.Shield, null) }, label = { Text("Segurança") },
+                )
+                NavigationRailItem(
+                    selected = tab == 3, onClick = { tab = 3 },
+                    icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Conta") },
                 )
             }
             val m = Modifier.weight(1f).fillMaxHeight()
@@ -198,6 +213,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 2 -> androidx.compose.foundation.layout.Box(m) { SafetyScreen() }
+                3 -> androidx.compose.foundation.layout.Box(m) { AccountScreen(store) }
                 else -> androidx.compose.foundation.layout.Box(m) {
                     TracksScreen(
                         tracks = tracks,
@@ -211,6 +227,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onRename = { t, name -> store.rename(t.id, name); tracks = store.list() },
                         onShare = { t -> shareGpx(t) },
+                        onUpload = if (cloudUser != null) { t -> uploadTrack(t.id) } else null,
                         onDelete = { t -> store.delete(t.id); tracks = store.list() },
                         onImport = { importLauncher.launch(arrayOf("*/*")) },
                     )
@@ -233,10 +250,24 @@ class MainActivity : ComponentActivity() {
                 title = "Dar nome à volta",
                 initial = "",
                 placeholder = "Ex.: Porto - Valongo",
-                onSave = { name -> store.rename(id, name); tracks = store.list(); toName = null },
-                onDismiss = { toName = null },
+                onSave = { name -> store.rename(id, name); tracks = store.list(); toName = null; autoUpload(id) },
+                onDismiss = { toName = null; autoUpload(id) },
             )
         }
+    }
+
+    /** Envia uma volta para a nuvem em segundo plano. */
+    private fun uploadTrack(id: String, quiet: Boolean = false) {
+        lifecycleScope.launch {
+            val t = store.list().firstOrNull { it.id == id } ?: return@launch
+            runCatching { Cloud.uploadTrack(t, store.load(id)) }
+                .onSuccess { if (!quiet) Toast.makeText(this@MainActivity, "\"${t.name}\" enviada para a nuvem", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(this@MainActivity, "Não foi possível enviar: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun autoUpload(id: String) {
+        if (Cloud.ready && Cloud.settings.value.autoUpload) uploadTrack(id, quiet = true)
     }
 
     /** Lê um GPX escolhido pelo utilizador e guarda-o como percurso. Devolve true se correu bem. */

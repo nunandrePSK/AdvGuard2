@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -57,6 +58,7 @@ fun TracksScreen(
     onShare: (TrackSummary) -> Unit,
     onDelete: (TrackSummary) -> Unit,
     onImport: () -> Unit,
+    onUpload: ((TrackSummary) -> Unit)? = null,
 ) {
     var toDelete by remember { mutableStateOf<TrackSummary?>(null) }
     var toRename by remember { mutableStateOf<TrackSummary?>(null) }
@@ -95,6 +97,7 @@ fun TracksScreen(
                         onRename = { toRename = t },
                         onShare = { onShare(t) },
                         onDelete = { toDelete = t },
+                        onUpload = onUpload?.let { up -> { up(t) } },
                     )
                 }
             }
@@ -132,6 +135,7 @@ private fun TrackRow(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onUpload: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -170,6 +174,11 @@ private fun TrackRow(
                     text = { Text("Exportar GPX") },
                     leadingIcon = { Icon(Icons.Filled.Share, null) },
                     onClick = { menu = false; onShare() },
+                )
+                if (onUpload != null) DropdownMenuItem(
+                    text = { Text("Enviar para a nuvem") },
+                    leadingIcon = { Icon(Icons.Filled.CloudUpload, null) },
+                    onClick = { menu = false; onUpload() },
                 )
                 DropdownMenuItem(
                     text = { Text("Apagar") },

@@ -15,8 +15,11 @@ android {
         applicationId = "com.advguard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        // Só telemóveis de 64 bits (todos os Android dos últimos ~8 anos): APK muito mais pequeno.
+        ndk { abiFilters += listOf("arm64-v8a") }
 
         // Ligação ao Supabase (em gradle.properties). A chave "publishable" é feita para ir dentro de apps.
         buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("supabaseUrl").getOrElse("")}\"")
@@ -39,7 +42,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            // Versão final: tira código e recursos que não se usam.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }

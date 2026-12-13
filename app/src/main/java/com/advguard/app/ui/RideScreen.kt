@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.LocationSearching
@@ -47,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,11 +85,19 @@ fun RideScreen(
     following: FollowState?,
     onBacktrack: () -> Unit,
     onStopFollow: () -> Unit,
+    onClearMap: () -> Unit,
 ) {
     val odo by Odometer.values.collectAsStateWithLifecycle()
     val friends by Cloud.friends.collectAsStateWithLifecycle()
     var style by rememberSaveable { mutableStateOf(MapStyle.STREETS) }
     var follow by rememberSaveable { mutableStateOf(true) }
+    // Ao começar a seguir um percurso, centra em mim e aproxima (em vez de mostrar o percurso todo de longe).
+    var zoomKick by remember { mutableIntStateOf(0) }
+    val followingName = following?.name
+    LaunchedEffect(followingName) {
+        if (followingName != null) { follow = true; zoomKick++ }
+    }
+    var labelHidden by remember(viewedName) { mutableStateOf(false) }
 
     // Zoom ao seguir: ~500 m de raio parado (como a app antiga), ~200 m a gravar.
     val followZoom = if (state.recording) ZOOM_RECORDING else ZOOM_IDLE
@@ -127,6 +137,7 @@ fun RideScreen(
                     fitToRoute = following == null,
                     follow = follow,
                     followZoom = followZoom,
+                    zoomKick = zoomKick,
                     hasLocationPermission = hasLocationPermission,
                     onFollowChanged = { follow = it },
                     onUserGesture = { lastGesture = System.currentTimeMillis() },
@@ -153,6 +164,12 @@ fun RideScreen(
                             contentDescription = "Seguir posição",
                         )
                     }
+                    // Limpar do mapa o percurso que estou a ver ou a seguir.
+                    if (following != null || viewed.isNotEmpty()) {
+                        SmallFloatingActionButton(onClick = onClearMap) {
+                            Icon(Icons.Filled.LayersClear, contentDescription = "Limpar mapa")
+                        }
+                    }
                     // Voltar para trás pelo próprio rasto: só faz sentido a gravar e sem outro percurso.
                     if (state.recording && following == null && state.points.size >= 2) {
                         SmallFloatingActionButton(onClick = onBacktrack, containerColor = Color(0xFF2979FF)) {
@@ -170,7 +187,7 @@ fun RideScreen(
                 )
                 if (following != null) {
                     FollowBanner(following, state.recording, onStopFollow, Modifier.align(Alignment.BottomCenter))
-                } else if (viewedName != null) {
+                } else if (viewedName != null && !labelHidden) {
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp)
                             .background(Color(0xCC2979FF), RoundedCornerShape(20.dp))
@@ -178,7 +195,8 @@ fun RideScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(viewedName, color = Color.White, fontSize = 14.sp)
-                        androidx.compose.material3.IconButton(onClick = onClearViewed) {
+                        // O X só esconde esta etiqueta; para tirar a linha do mapa usa-se o botão "Limpar mapa".
+                        androidx.compose.material3.IconButton(onClick = { labelHidden = true }) {
                             Icon(Icons.Filled.Close, contentDescription = "Esconder", tint = Color.White)
                         }
                     }

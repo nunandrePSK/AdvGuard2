@@ -209,7 +209,15 @@ class MainActivity : ComponentActivity() {
                             viewed = null
                             FollowRepository.start("Voltar ao início", FollowMode.BACKTRACK, state.points.reversed())
                         },
-                        onStopFollow = { FollowRepository.stop() },
+                        // Deixar de seguir desliga o alarme mas deixa a linha no mapa.
+                        onStopFollow = {
+                            following?.let { f -> viewed = f.name to f.route }
+                            FollowRepository.stop()
+                        },
+                        onClearMap = {
+                            FollowRepository.stop()
+                            viewed = null
+                        },
                     )
                 }
                 2 -> androidx.compose.foundation.layout.Box(m) { SafetyScreen() }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,6 +45,7 @@ import org.maplibre.geojson.Point
 
 private const val SRC_RECORDING = "recording-src"
 private const val SRC_VIEWED = "viewed-src"
+private const val ZOOM_FOLLOW_ROUTE = 17.0
 private const val SRC_FRIENDS = "friends-src"
 
 /**
@@ -62,6 +64,7 @@ fun TrackMap(
     fitToRoute: Boolean = true,
     follow: Boolean,
     followZoom: Double,
+    zoomKick: Int = 0,
     hasLocationPermission: Boolean,
     onFollowChanged: (Boolean) -> Unit,
     onUserGesture: () -> Unit = {},
@@ -203,6 +206,17 @@ fun TrackMap(
         if (lc.isLocationComponentActivated && lc.cameraMode != CameraMode.NONE) {
             lc.zoomWhileTracking(followZoom)
         }
+    }
+
+    // Pedido explícito para centrar em mim e aproximar (ex.: ao começar a seguir um percurso).
+    var appliedKick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(zoomKick, loadedStyle) {
+        if (zoomKick == 0 || zoomKick == appliedKick) return@LaunchedEffect
+        val lc = map?.locationComponent ?: return@LaunchedEffect
+        if (!lc.isLocationComponentActivated) return@LaunchedEffect
+        appliedKick = zoomKick
+        lc.cameraMode = CameraMode.TRACKING_GPS
+        lc.zoomWhileTracking(ZOOM_FOLLOW_ROUTE)
     }
 
     // Posição dos amigos.

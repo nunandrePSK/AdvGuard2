@@ -48,6 +48,7 @@ import com.advguard.app.data.Gpx
 import com.advguard.app.data.GpxReader
 import com.advguard.app.tracking.FollowMode
 import com.advguard.app.tracking.FollowRepository
+import com.advguard.app.sync.WearSync
 import com.advguard.app.ui.NameDialog
 import com.advguard.app.ui.AccountScreen
 import com.advguard.app.cloud.Cloud
@@ -145,6 +146,9 @@ class MainActivity : ComponentActivity() {
             tracks = store.list()
         }
         LaunchedEffect(tab) { if (tab == 1) tracks = store.list() }
+        // Volta que chegou do relógio (ou outra mudança na lista): atualiza.
+        val storeChanges by TrackStore.changes.collectAsStateWithLifecycle()
+        LaunchedEffect(storeChanges) { tracks = store.list() }
 
         // Em paisagem, o menu passa para uma barra estreita à esquerda para não roubar altura.
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -236,6 +240,7 @@ class MainActivity : ComponentActivity() {
                         onRename = { t, name -> store.rename(t.id, name); tracks = store.list() },
                         onShare = { t -> shareGpx(t) },
                         onUpload = if (cloudUser != null) { t -> uploadTrack(t.id) } else null,
+                        onSendToWatch = { t -> sendToWatch(t) },
                         onDelete = { t -> store.delete(t.id); tracks = store.list() },
                         onImport = { importLauncher.launch(arrayOf("*/*")) },
                     )
@@ -271,6 +276,19 @@ class MainActivity : ComponentActivity() {
             runCatching { Cloud.uploadTrack(t, store.load(id)) }
                 .onSuccess { if (!quiet) Toast.makeText(this@MainActivity, "\"${t.name}\" enviada para a nuvem", Toast.LENGTH_SHORT).show() }
                 .onFailure { Toast.makeText(this@MainActivity, "Não foi possível enviar: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** Manda um percurso para a app AdvGuard do relógio, pela ligação Bluetooth. */
+    private fun sendToWatch(t: TrackSummary) {
+        lifecycleScope.launch {
+            runCatching { WearSync.send(this@MainActivity, WearSync.PATH_ROUTE, t.name, store.load(t.id)) }
+                .onSuccess { n ->
+                    val msg = if (n > 0) "\"${t.name}\" enviado para o relógio"
+                    else "Nenhum relógio ligado agora. Segue quando o relógio ligar."
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+                .onFailure { Toast.makeText(this@MainActivity, "Não foi possível enviar para o relógio: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.advguard.app.data
 
 import kotlin.math.atan2
+
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -51,3 +52,17 @@ fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Doub
 
 fun List<TrackPoint>.totalDistance(): Double =
     zipWithNext().sumOf { (a, b) -> distanceMeters(a, b) }
+
+/** Direção (0 = norte, 90 = este) de um ponto para outro, em graus. */
+fun bearingDegrees(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val p1 = Math.toRadians(lat1)
+    val p2 = Math.toRadians(lat2)
+    val dl = Math.toRadians(lon2 - lon1)
+    val y = sin(dl) * cos(p2)
+    val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
+    return (Math.toDegrees(atan2(y, x)) + 360) % 360
+}
+
+/** "N", "NE", "E"... a partir de uma direção em graus. */
+fun compassName(deg: Double): String =
+    listOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")[(((deg % 360) + 360 + 22.5) / 45).toInt() % 8]

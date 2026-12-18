@@ -17,9 +17,43 @@ Cada push compila a app no GitHub Actions. Abre o separador **Actions**, escolhe
 execução de "Build APK" e descarrega o artefacto `AdvGuard-apk`. Lá dentro está o ficheiro
 `.apk` para instalar no telemóvel.
 
+## Relógio (Wear OS)
+
+A pasta `wear/` é uma app à parte para relógios Wear OS (testada a pensar no Galaxy Watch 5 Pro e
+Watch Ultra). Só faz duas coisas: **gravar** o percurso e **seguir** um percurso com alarme (vibração)
+quando te afastas da linha. Tem também "Voltar ao início" pelo caminho que fizeste.
+
+- **Bateria:** em Definições escolhes de quantos em quantos segundos o GPS dá uma posição
+  (1, 3, 5, 10, 20 ou 30 s; por omissão 5 s, bom para andar a pé). Com o telemóvel por perto,
+  o relógio pode usar a posição do telemóvel e poupar o seu GPS.
+- **Percursos para seguir:** na app do telemóvel, Percursos ⋮ **Enviar para o relógio**.
+- **Voltas gravadas no relógio:** ao parar, vão sozinhas para a lista do telemóvel (dá para desligar).
+
+O GitHub Actions compila as duas APKs: `AdvGuard-apk` (telemóvel) e `AdvGuard-relogio-apk` (relógio).
+
+### Instalar no relógio (adb por Wi-Fi)
+
+1. No relógio: Definições > Acerca do relógio > Software > toca 7 vezes em "Versão do software"
+   para ligar as Opções de programador.
+2. Definições > Opções de programador: liga **Depuração ADB** e **Depurar por Wi-Fi**.
+   O relógio e o PC têm de estar na mesma rede Wi-Fi.
+3. Em "Depurar por Wi-Fi" toca em **Emparelhar novo dispositivo**: aparece um IP:porta e um código.
+4. No PC (pasta `platform-tools` do Android SDK):
+   ```
+   adb pair IP:PORTA_DE_EMPARELHAR CODIGO
+   adb connect IP:PORTA_QUE_APARECE_NO_ECRA_DEPURAR_POR_WIFI
+   adb install -r AdvGuard-relogio.apk
+   ```
+5. Desliga "Depurar por Wi-Fi" no fim (gasta bateria).
+
 ## Estrutura
 
 ```
+core/src/main/java/com/advguard/app/   código partilhado telemóvel + relógio
+  data/                   pontos GPS, ficheiros dos percursos, GPX
+  tracking/RouteFollower  contas do "estou na linha?" e "quanto falta?"
+  sync/                   envio de percursos entre telemóvel e relógio
+wear/src/main/java/com/advguard/wear/   app do relógio
 app/src/main/java/com/advguard/app/
   AdvGuardApp.kt          arranque da app (MapLibre, canal de notificações)
   MainActivity.kt         ecrã principal, permissões, navegação

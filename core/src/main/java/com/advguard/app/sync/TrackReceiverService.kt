@@ -31,12 +31,19 @@ abstract class TrackReceiverService : WearableListenerService() {
         runBlocking {
             val me = runCatching { WearSync.localNodeId(this@TrackReceiverService) }.getOrNull()
             val store = TrackStore(this@TrackReceiverService)
+            val seen = getSharedPreferences("wear_received", MODE_PRIVATE)
             for (item in items) {
                 if (item.uri.host == me) continue
                 val received = runCatching { WearSync.read(this@TrackReceiverService, item) }.getOrNull()
                 if (received != null && received.second.size >= 2) {
-                    val id = store.import(received.first, received.second, idPrefix)
-                    onReceived(received.first, id)
+                    // A mesma volta (mesma hora de início e mesmo nº de pontos) só entra uma vez.
+                    val pts = received.second
+                    val key = "${pts.first().time}_${pts.last().time}_${pts.size}"
+                    if (!seen.contains(key)) {
+                        val id = store.import(received.first, pts, idPrefix)
+                        seen.edit().putBoolean(key, true).apply()
+                        onReceived(received.first, id)
+                    }
                 }
                 WearSync.delete(this@TrackReceiverService, item.uri)
             }

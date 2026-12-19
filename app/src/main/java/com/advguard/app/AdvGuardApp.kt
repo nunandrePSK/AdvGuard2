@@ -39,12 +39,18 @@ class AdvGuardApp : Application() {
             description = "Contagem decrescente antes de pedir ajuda"
             setSound(null, null)   // o som é o alarme tocado pela app
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, alerts, crash))
+        val watch = NotificationChannel(
+            CHANNEL_WATCH,
+            "Voltas do relógio",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { description = "Avisa quando chega uma volta gravada no relógio" }
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, alerts, crash, watch))
     }
 
     companion object {
         const val CHANNEL_TRACKING = "tracking"
         const val CHANNEL_ALERTS = "alerts"
         const val CHANNEL_CRASH = "crash"
+        const val CHANNEL_WATCH = "watch"
     }
 }

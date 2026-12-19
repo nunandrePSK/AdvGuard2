@@ -9,6 +9,8 @@ data class RouteProgress(
     val offRouteM: Double,     // distância à linha do percurso
     val remainingM: Double,    // quanto falta até ao fim, pela linha
     val alongM: Double,        // quanto já foi feito, pela linha
+    val nearLat: Double = 0.0, // ponto da linha mais perto de mim
+    val nearLon: Double = 0.0,
 )
 
 /**
@@ -27,13 +29,15 @@ class RouteFollower(private val route: List<TrackPoint>) {
         if (route.isEmpty()) return null
         if (route.size == 1) {
             val d = distanceMeters(lat, lon, route[0].lat, route[0].lon)
-            return RouteProgress(d, d, 0.0)
+            return RouteProgress(d, d, 0.0, route[0].lat, route[0].lon)
         }
         val mPerDegLat = 111_320.0
         val mPerDegLon = 111_320.0 * cos(Math.toRadians(lat))
 
         var best = Double.MAX_VALUE
         var bestAlong = 0.0
+        var nearLat = route[0].lat
+        var nearLon = route[0].lon
         for (i in 0 until route.size - 1) {
             val a = route[i]
             val b = route[i + 1]
@@ -50,12 +54,16 @@ class RouteFollower(private val route: List<TrackPoint>) {
             if (d2 < best) {
                 best = d2
                 bestAlong = cumulative[i] + t * (cumulative[i + 1] - cumulative[i])
+                nearLat = a.lat + t * (b.lat - a.lat)
+                nearLon = a.lon + t * (b.lon - a.lon)
             }
         }
         return RouteProgress(
             offRouteM = kotlin.math.sqrt(best),
             remainingM = (totalM - bestAlong).coerceAtLeast(0.0),
             alongM = bestAlong,
+            nearLat = nearLat,
+            nearLon = nearLon,
         )
     }
 }

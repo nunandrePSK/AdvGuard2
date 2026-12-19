@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -59,6 +60,7 @@ fun TracksScreen(
     onDelete: (TrackSummary) -> Unit,
     onImport: () -> Unit,
     onUpload: ((TrackSummary) -> Unit)? = null,
+    onSendToWatch: ((TrackSummary) -> Unit)? = null,
 ) {
     var toDelete by remember { mutableStateOf<TrackSummary?>(null) }
     var toRename by remember { mutableStateOf<TrackSummary?>(null) }
@@ -98,6 +100,7 @@ fun TracksScreen(
                         onShare = { onShare(t) },
                         onDelete = { toDelete = t },
                         onUpload = onUpload?.let { up -> { up(t) } },
+                        onSendToWatch = onSendToWatch?.let { send -> { send(t) } },
                     )
                 }
             }
@@ -136,6 +139,7 @@ private fun TrackRow(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onUpload: (() -> Unit)?,
+    onSendToWatch: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -179,6 +183,11 @@ private fun TrackRow(
                     text = { Text("Enviar para a nuvem") },
                     leadingIcon = { Icon(Icons.Filled.CloudUpload, null) },
                     onClick = { menu = false; onUpload() },
+                )
+                if (onSendToWatch != null) DropdownMenuItem(
+                    text = { Text("Enviar para o relógio") },
+                    leadingIcon = { Icon(Icons.Filled.Watch, null) },
+                    onClick = { menu = false; onSendToWatch() },
                 )
                 DropdownMenuItem(
                     text = { Text("Apagar") },

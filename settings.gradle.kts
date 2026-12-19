@@ -13,4 +13,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "AdvGuard2"
+include(":core")
 include(":app")
+include(":wear")

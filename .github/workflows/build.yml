@@ -17,9 +17,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Aceitar licenças do Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Compilar APK
-        run: ./gradlew assembleRelease --stacktrace
+      - name: Compilar APKs (telemóvel e relógio)
+        run: ./gradlew :app:assembleRelease :wear:assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: AdvGuard-apk
           path: app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AdvGuard-relogio-apk
+          path: wear/build/outputs/apk/release/*.apk

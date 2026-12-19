@@ -1,6 +1,9 @@
 package com.advguard.app.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,6 +45,7 @@ class TrackStore(context: Context) {
     fun delete(id: String) {
         fileFor(id).delete()
         nameFile(id).delete()
+        changed()
     }
 
     /** O nome da volta fica num pequeno ficheiro ao lado dos pontos. */
@@ -50,17 +54,18 @@ class TrackStore(context: Context) {
     fun rename(id: String, name: String) {
         val clean = name.trim()
         if (clean.isEmpty()) nameFile(id).delete() else nameFile(id).writeText(clean)
+        changed()
     }
 
     fun nameOf(id: String, fallbackTime: Long): String =
         nameFile(id).takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
             ?: displayName(fallbackTime)
 
-    /** Guarda um percurso importado (por exemplo de um GPX) e devolve o id. */
-    fun import(name: String, points: List<TrackPoint>): String {
-        var id = "imp_" + newTrackId()
+    /** Guarda um percurso importado (de um GPX ou vindo do relógio/telemóvel) e devolve o id. */
+    fun import(name: String, points: List<TrackPoint>, prefix: String = "imp_"): String {
+        var id = prefix + newTrackId()
         var n = 1
-        while (fileFor(id).exists()) id = "imp_" + newTrackId() + "_" + n++
+        while (fileFor(id).exists()) id = prefix + newTrackId() + "_" + n++
         fileFor(id).writeText(points.joinToString("") { it.toCsv() + "\n" })
         rename(id, name)
         return id
@@ -85,6 +90,13 @@ class TrackStore(context: Context) {
             .sortedByDescending { it.startTime }
 
     companion object {
+        private val _changes = MutableStateFlow(0)
+
+        /** Muda sempre que um percurso é importado, apagado ou renomeado (para os ecrãs se atualizarem). */
+        val changes: StateFlow<Int> = _changes.asStateFlow()
+
+        fun changed() { _changes.value++ }
+
         fun displayName(time: Long): String =
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("pt-PT")).format(Date(time))
     }

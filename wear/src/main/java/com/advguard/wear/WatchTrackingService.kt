@@ -108,6 +108,11 @@ class WatchTrackingService : LifecycleService() {
     }
 
     private fun stop() {
+        // Pode chegar mais do que um pedido de parar: só o primeiro conta (senão a volta era enviada duas vezes).
+        if (!WatchRepository.state.value.recording) {
+            stopSelf()
+            return
+        }
         if (requesting) fused.removeLocationUpdates(callback)
         requesting = false
         alarm.clear()

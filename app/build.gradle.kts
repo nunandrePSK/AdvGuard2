@@ -15,8 +15,8 @@ android {
         applicationId = "com.advguard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         // Só telemóveis de 64 bits (todos os Android dos últimos ~8 anos): APK muito mais pequeno.
         ndk { abiFilters += listOf("arm64-v8a") }

@@ -24,6 +24,15 @@ deteção de quedas que tens escolhido em Segurança.
 Para a inclinação bater certo, o telemóvel tem de ir no suporte e com o zero acertado
 (toca no inclinómetro com a mota direita). As voltas do relógio e os GPX importados não têm estes dados.
 
+## Altitude ao nível do mar
+
+O GPS dá a altura em relação a um modelo matemático da Terra, que no Porto fica uns 55 m abaixo do nível
+do mar. A app corrige isso com a tabela mundial EGM96, que vai dentro da APK (funciona sem internet).
+
+O ficheiro de cada volta guarda sempre a altitude original do GPS; a correção é feita ao ler. Por isso as
+voltas já gravadas, no telemóvel e no relógio, também aparecem certas. Os GPX importados ficam com a
+altitude que trazem, porque pode já estar corrigida.
+
 ## Como obter a APK
 
 Cada push compila a app no GitHub Actions. Abre o separador **Actions**, escolhe a última

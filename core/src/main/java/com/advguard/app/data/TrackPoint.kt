@@ -22,7 +22,7 @@ data class TrackPoint(
     val time: Long,        // epoch em milissegundos
     val lat: Double,
     val lon: Double,
-    val alt: Double?,      // metros
+    val alt: Double?,      // metros; nos ficheiros das voltas é a do GPS (ver TrackStore.load)
     val speed: Float?,     // m/s
     val accuracy: Float?,  // metros
     val motion: Motion? = null,  // só nas voltas gravadas com sensores

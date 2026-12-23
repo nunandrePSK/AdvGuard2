@@ -18,9 +18,11 @@ import androidx.lifecycle.LifecycleService
 import com.advguard.app.AdvGuardApp
 import com.advguard.app.MainActivity
 import com.advguard.app.R
+import com.advguard.app.data.Geoid
 import com.advguard.app.data.Odometer
 import com.advguard.app.data.TrackPoint
 import com.advguard.app.data.TrackStore
+import com.advguard.app.data.atSeaLevel
 import com.advguard.app.data.distanceMeters
 import com.advguard.app.safety.CrashDetector
 import com.advguard.app.cloud.Cloud
@@ -150,7 +152,7 @@ class TrackingService : LifecycleService() {
         TrackingRepository.update {
             it.copy(
                 speedKmh = speedKmh,
-                altitudeM = if (loc.hasAltitude()) loc.altitude else it.altitudeM,
+                altitudeM = if (loc.hasAltitude()) Geoid.toSeaLevel(loc.altitude, loc.latitude, loc.longitude) else it.altitudeM,
                 accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
             )
         }
@@ -176,11 +178,12 @@ class TrackingService : LifecycleService() {
 
         // Os sensores acumulam desde o último ponto guardado, para nenhum impacto se perder pelo meio.
         val point = reading.copy(motion = motion?.take())
+        // No ficheiro fica a altitude do GPS; no ecrã, a altitude ao nível do mar (ver TrackStore.load).
         store.append(id, point)
         Odometer.add(moved)
         lastSaved = point
         TrackingRepository.update {
-            it.copy(points = it.points + point, distanceM = it.distanceM + moved)
+            it.copy(points = it.points + point.atSeaLevel(), distanceM = it.distanceM + moved)
         }
         refreshNotification()
     }

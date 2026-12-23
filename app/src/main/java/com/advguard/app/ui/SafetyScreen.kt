@@ -227,6 +227,11 @@ fun SafetyScreen() {
             }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (sendingTest) "A enviar…" else "Enviar SMS de teste")
             }
+            OutlinedButton(enabled = callOk && cfg.callNumber.isNotBlank(), onClick = {
+                Toast.makeText(context, Emergency.testCall(), Toast.LENGTH_LONG).show()
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text("Fazer chamada de teste (liga mesmo)")
+            }
             Spacer(Modifier.height(8.dp))
             Label("Testar a deteção a sério")
             Text(

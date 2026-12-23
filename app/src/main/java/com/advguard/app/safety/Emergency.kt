@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.Ringtone
@@ -61,6 +60,8 @@ object Emergency {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var ringtone: Ringtone? = null
+    private val callAudio by lazy { CallAudio(app) }
+    private var callJob: Job? = null
     private val smsSender by lazy { SmsSender(app) }
 
     private val _state = MutableStateFlow<CrashState>(CrashState.Idle)
@@ -160,7 +161,7 @@ object Emergency {
     private fun describe(cfg: SafetyConfig): String = buildString {
         append("TESTE: nada foi enviado.\n")
         if (cfg.smsTargets.isNotEmpty()) append("Enviaria SMS para ${cfg.smsTargets.joinToString(", ")}.\n")
-        if (cfg.callNumber.isNotBlank()) append("Ligaria para ${cfg.callNumber}, ${route(headsetName())}.\n")
+        if (cfg.callNumber.isNotBlank()) append("Ligaria para ${cfg.callNumber}, ${route(callAudio.headsetName())}.\n")
         append(if (Cloud.ready) "O SMS levaria um link para o trajeto feito." else "Sem conta iniciada: o SMS não levaria o link do trajeto.")
     }
 
@@ -194,7 +195,7 @@ object Emergency {
             numbers = if (canSms) cfg.smsTargets.distinct() else emptyList(),
             sendSms = { n -> smsSender.send(n, text) },
             placeCall = { placeCall(cfg) },
-            inCall = { app.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_IN_CALL },
+            inCall = { callAudio.inCall },
             log = EmergencyLog::add,
             show = { lines, pending ->
                 val summary = (header + lines).joinToString("\n")
@@ -213,13 +214,16 @@ object Emergency {
     private fun placeCall(cfg: SafetyConfig): String? {
         if (cfg.callNumber.isBlank()) return null
         val result = if (granted(android.Manifest.permission.CALL_PHONE)) {
-            val headset = headsetName()
+            val headset = callAudio.headsetName()
             runCatching {
                 app.getSystemService(TelecomManager::class.java)
                     .placeCall(Uri.fromParts("tel", cfg.callNumber, null), Bundle().apply {
                         // Pedir alta voz tirava o som do auricular do capacete, e podes estar longe da mota.
                         if (headset == null) putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true)
                     })
+                // À parte do pedido de ajuda: a chamada continua mesmo que se pare de repetir o SMS.
+                callJob?.cancel()
+                callJob = scope.launch { callAudio.follow() }
                 "A ligar para ${cfg.callNumber} (${route(headset)})"
             }.getOrElse { "Falhou a chamada para ${cfg.callNumber}" }
         } else "Sem permissão para fazer chamadas"
@@ -229,13 +233,11 @@ object Emergency {
 
     private fun route(headset: String?) = if (headset != null) "pelo auricular $headset" else "em alta voz"
 
-    /** O nome do auricular ligado que dá para chamadas, ou null se não houver nenhum. */
-    private fun headsetName(): String? =
-        app.getSystemService(AudioManager::class.java)
-            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            // O relógio também aparece como auricular Bluetooth, mas a chamada não deve contar com ele.
-            .firstOrNull { it.type in HEADSETS && !it.productName.contains("watch", ignoreCase = true) }
-            ?.productName?.toString()
+    /** Liga já para o número de emergência, para ouvir por onde sai o som e com que volume. */
+    fun testCall(): String {
+        EmergencyLog.add("Chamada de teste")
+        return placeCall(SafetySettings.config.value) ?: "Não há número para ligar"
+    }
 
     /** Envia um SMS de teste e espera pela confirmação, para saber que os números e a permissão estão bem. */
     suspend fun sendTestSms(): String = coroutineScope {
@@ -294,9 +296,4 @@ object Emergency {
     }
 
     private const val NOTIFICATION_ID = 20
-
-    private val HEADSETS = setOf(
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
-        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
-    )
 }

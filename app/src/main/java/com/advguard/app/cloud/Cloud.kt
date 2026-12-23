@@ -50,10 +50,19 @@ object Cloud {
 
     // ---------- voltas ----------
 
+    /**
+     * Cada ponto vai como [lat, lon, alt, hora] e, nas voltas com sensores,
+     * também [..., velocidade m/s, inclinação, declive, pico em g, trepidação].
+     */
     suspend fun uploadTrack(t: TrackSummary, points: List<TrackPoint>) {
         val pts = JSONArray()
         for (p in points) {
-            pts.put(JSONArray().put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL).put(p.time))
+            val a = JSONArray().put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL).put(p.time)
+            p.motion?.let { m ->
+                a.put(p.speed?.let { rounded(it) } ?: JSONObject.NULL)
+                    .put(rounded(m.leanDeg)).put(rounded(m.pitchDeg)).put(rounded(m.peakG)).put(rounded(m.vibrationG))
+            }
+            pts.put(a)
         }
         val row = JSONObject()
             .put("local_id", t.id)
@@ -64,6 +73,8 @@ object Cloud {
             .put("points", pts)
         Supabase.upsert("tracks", JSONArray().put(row), onConflict = "user_id,local_id")
     }
+
+    private fun rounded(v: Float): Double = Math.round(v * 100.0) / 100.0
 
     /** Ids locais das voltas que já estão na nuvem. */
     suspend fun uploadedIds(): Set<String> {

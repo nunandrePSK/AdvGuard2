@@ -11,6 +11,7 @@ wearCompose = "1.7.2"
 playWearable = "19.0.0"
 playLocation = "21.3.0"
 wearOngoing = "1.0.0"
+junit = "4.13.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -31,6 +32,7 @@ play-services-wearable = { module = "com.google.android.gms:play-services-wearab
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playLocation" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
+junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

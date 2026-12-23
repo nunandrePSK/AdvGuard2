@@ -11,6 +11,19 @@ lista de percursos guardados no telemóvel e exportação para GPX.
 Próximos passos: seguir um GPX com alarme de desvio, deteção de quedas com SMS e chamada,
 e partilha de percursos e posições com amigos (Supabase).
 
+## Sensores e análise das voltas
+
+Com cada ponto GPS da volta fica guardado o que os sensores sentiram desde o ponto anterior:
+a maior inclinação lateral, a subida/descida média, a pancada mais forte (em g) e a trepidação.
+No ficheiro da volta são 4 colunas a mais no fim; as voltas antigas continuam a abrir.
+
+Em **Percursos**, o ícone de gráfico abre a análise: gráficos ao longo do tempo, ligados entre si e ao mapa.
+Passa o dedo num gráfico e o mapa mostra onde foi. A linha tracejada dos impactos é o limite da
+deteção de quedas que tens escolhido em Segurança.
+
+Para a inclinação bater certo, o telemóvel tem de ir no suporte e com o zero acertado
+(toca no inclinómetro com a mota direita). As voltas do relógio e os GPX importados não têm estes dados.
+
 ## Como obter a APK
 
 Cada push compila a app no GitHub Actions. Abre o separador **Actions**, escolhe a última

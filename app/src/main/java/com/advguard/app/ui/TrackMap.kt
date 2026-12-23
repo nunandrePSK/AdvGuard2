@@ -47,11 +47,15 @@ private const val SRC_RECORDING = "recording-src"
 private const val SRC_VIEWED = "viewed-src"
 private const val ZOOM_FOLLOW_ROUTE = 17.0
 private const val SRC_FRIENDS = "friends-src"
+private const val SRC_IMPACTS = "impacts-src"
+private const val SRC_MARKER = "marker-src"
 
 /**
  * O mapa MapLibre embrulhado para o Compose.
  * - [recording]: percurso a ser gravado agora (laranja).
  * - [viewed]: percurso guardado que se escolheu ver (azul).
+ * - [impacts]: sítios das pancadas mais fortes (bolas vermelhas), na análise da volta.
+ * - [marker]: ponto escolhido nos gráficos da análise (bola branca).
  * - [follow]: se o mapa acompanha a posição atual.
  */
 @SuppressLint("MissingPermission")
@@ -61,6 +65,8 @@ fun TrackMap(
     recording: List<TrackPoint>,
     viewed: List<TrackPoint>,
     friends: List<Friend> = emptyList(),
+    impacts: List<TrackPoint> = emptyList(),
+    marker: TrackPoint? = null,
     fitToRoute: Boolean = true,
     follow: Boolean,
     followZoom: Double,
@@ -153,6 +159,10 @@ fun TrackMap(
                     PropertyFactory.textAllowOverlap(true),
                 )
             )
+            s.addSource(GeoJsonSource(SRC_IMPACTS))
+            s.addLayer(dotLayer("impacts-dot", SRC_IMPACTS, "#EF5350", 5f))
+            s.addSource(GeoJsonSource(SRC_MARKER))
+            s.addLayer(dotLayer("marker-dot", SRC_MARKER, "#FFFFFF", 8f, stroke = "#000000"))
             loadedStyle = s
         }
     }
@@ -244,6 +254,18 @@ fun TrackMap(
         }
     }
 
+    // Sítios dos impactos e o ponto escolhido nos gráficos.
+    LaunchedEffect(impacts, loadedStyle) {
+        loadedStyle?.getSourceAs<GeoJsonSource>(SRC_IMPACTS)?.setGeoJson(toDots(impacts))
+    }
+    LaunchedEffect(marker, loadedStyle) {
+        loadedStyle?.getSourceAs<GeoJsonSource>(SRC_MARKER)?.setGeoJson(toDots(listOfNotNull(marker)))
+        val m = map ?: return@LaunchedEffect
+        val at = marker?.let { LatLng(it.lat, it.lon) } ?: return@LaunchedEffect
+        // Só mexe no mapa se o ponto ficar fora do que se está a ver.
+        if (!m.projection.visibleRegion.latLngBounds.contains(at)) m.animateCamera(CameraUpdateFactory.newLatLng(at))
+    }
+
     AndroidView(factory = { mapView }, modifier = modifier)
 }
 
@@ -254,6 +276,17 @@ private fun lineLayer(id: String, source: String, color: String, width: Float) =
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
+
+private fun dotLayer(id: String, source: String, color: String, radius: Float, stroke: String = "#FFFFFF") =
+    CircleLayer(id, source).withProperties(
+        PropertyFactory.circleRadius(radius),
+        PropertyFactory.circleColor(Color.parseColor(color)),
+        PropertyFactory.circleStrokeColor(Color.parseColor(stroke)),
+        PropertyFactory.circleStrokeWidth(2f),
+    )
+
+private fun toDots(points: List<TrackPoint>): FeatureCollection =
+    FeatureCollection.fromFeatures(points.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
 
 private fun toFeatures(points: List<TrackPoint>): FeatureCollection =
     if (points.size < 2) FeatureCollection.fromFeatures(emptyList<Feature>())

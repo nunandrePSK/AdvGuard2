@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -55,6 +56,7 @@ fun TracksScreen(
     tracks: List<TrackSummary>,
     onOpen: (TrackSummary) -> Unit,
     onFollow: (TrackSummary) -> Unit,
+    onAnalyse: (TrackSummary) -> Unit,
     onRename: (TrackSummary, String) -> Unit,
     onShare: (TrackSummary) -> Unit,
     onDelete: (TrackSummary) -> Unit,
@@ -96,6 +98,7 @@ fun TracksScreen(
                         t,
                         onOpen = { onOpen(t) },
                         onFollow = { onFollow(t) },
+                        onAnalyse = { onAnalyse(t) },
                         onRename = { toRename = t },
                         onShare = { onShare(t) },
                         onDelete = { toDelete = t },
@@ -135,6 +138,7 @@ private fun TrackRow(
     t: TrackSummary,
     onOpen: () -> Unit,
     onFollow: () -> Unit,
+    onAnalyse: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -160,6 +164,9 @@ private fun TrackRow(
                 if (date == t.name) detail else "$date · $detail",
                 color = Color.Gray, fontSize = 14.sp,
             )
+        }
+        IconButton(onClick = onAnalyse) {
+            Icon(Icons.Filled.BarChart, contentDescription = "Analisar", tint = Color(0xFFFF8F00))
         }
         IconButton(onClick = onFollow) {
             Icon(Icons.Filled.Navigation, contentDescription = "Seguir", tint = Color(0xFF2979FF))

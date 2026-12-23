@@ -46,6 +46,7 @@ class TrackingService : LifecycleService() {
     private var offRouteCount = 0
     private var lastAlarmAt = 0L
     private var crashDetector: CrashDetector? = null
+    private var motion: MotionRecorder? = null
     private var liveJob: Job? = null
 
     private val listener = LocationListener { onLocation(it) }
@@ -86,6 +87,9 @@ class TrackingService : LifecycleService() {
             TrackingState(recording = true, trackId = id, startTime = System.currentTimeMillis())
         }
 
+        // Inclinação e impactos, guardados com cada ponto da volta.
+        motion = MotionRecorder(this).also { it.start() }
+
         // Deteção de quedas, só se estiver ligada e com pelo menos um contacto.
         if (SafetySettings.config.value.ready) {
             crashDetector = CrashDetector(
@@ -123,6 +127,8 @@ class TrackingService : LifecycleService() {
         Cloud.clearFriends()
         crashDetector?.stop()
         crashDetector = null
+        motion?.stop()
+        motion = null
         locationManager.removeUpdates(listener)
         alarm.clear()
         wakeLock?.takeIf { it.isHeld }?.release()
@@ -154,7 +160,7 @@ class TrackingService : LifecycleService() {
 
         checkRoute(loc)
 
-        val point = TrackPoint(
+        val reading = TrackPoint(
             time = loc.time,
             lat = loc.latitude,
             lon = loc.longitude,
@@ -165,9 +171,11 @@ class TrackingService : LifecycleService() {
 
         // Parado, o GPS "dança": só guarda se andou alguns metros ou passou algum tempo.
         val prev = lastSaved
-        val moved = prev?.let { distanceMeters(it, point) } ?: 0.0
-        if (prev != null && moved < MIN_STEP_M && point.time - prev.time < MAX_GAP_MS) return
+        val moved = prev?.let { distanceMeters(it, reading) } ?: 0.0
+        if (prev != null && moved < MIN_STEP_M && reading.time - prev.time < MAX_GAP_MS) return
 
+        // Os sensores acumulam desde o último ponto guardado, para nenhum impacto se perder pelo meio.
+        val point = reading.copy(motion = motion?.take())
         store.append(id, point)
         Odometer.add(moved)
         lastSaved = point
@@ -227,6 +235,7 @@ class TrackingService : LifecycleService() {
 
     override fun onDestroy() {
         crashDetector?.stop()
+        motion?.stop()
         locationManager.removeUpdates(listener)
         alarm.release()
         wakeLock?.takeIf { it.isHeld }?.release()

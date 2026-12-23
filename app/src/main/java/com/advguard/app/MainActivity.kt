@@ -51,6 +51,7 @@ import com.advguard.app.tracking.FollowRepository
 import com.advguard.app.sync.WearSync
 import com.advguard.app.ui.NameDialog
 import com.advguard.app.ui.AccountScreen
+import com.advguard.app.ui.AnalysisScreen
 import com.advguard.app.cloud.Cloud
 import com.advguard.app.cloud.Supabase
 import androidx.compose.material.icons.filled.Person
@@ -93,6 +94,8 @@ class MainActivity : ComponentActivity() {
         var hasLocation by remember { mutableStateOf(hasLocationPermission()) }
         var tracks by remember { mutableStateOf(emptyList<TrackSummary>()) }
         var viewed by remember { mutableStateOf<Pair<String, List<TrackPoint>>?>(null) }
+        // Volta aberta no ecrã de análise (por cima da lista de percursos).
+        var analysing by rememberSaveable { mutableStateOf<String?>(null) }
         val following by FollowRepository.state.collectAsStateWithLifecycle()
         val cloudUser by Supabase.user.collectAsStateWithLifecycle()
         // Volta acabada de gravar, à espera de nome.
@@ -227,7 +230,9 @@ class MainActivity : ComponentActivity() {
                 2 -> androidx.compose.foundation.layout.Box(m) { SafetyScreen() }
                 3 -> androidx.compose.foundation.layout.Box(m) { AccountScreen(store) }
                 else -> androidx.compose.foundation.layout.Box(m) {
-                    TracksScreen(
+                    val open = analysing?.let { id -> tracks.firstOrNull { it.id == id } }
+                    if (open != null) AnalysisScreen(open, store, onBack = { analysing = null })
+                    else TracksScreen(
                         tracks = tracks,
                         onOpen = { t -> viewed = t.name to store.load(t.id); tab = 0 },
                         onFollow = { t ->
@@ -237,6 +242,7 @@ class MainActivity : ComponentActivity() {
                             if (!state.recording) startRecording()
                             tab = 0
                         },
+                        onAnalyse = { t -> analysing = t.id },
                         onRename = { t, name -> store.rename(t.id, name); tracks = store.list() },
                         onShare = { t -> shareGpx(t) },
                         onUpload = if (cloudUser != null) { t -> uploadTrack(t.id) } else null,

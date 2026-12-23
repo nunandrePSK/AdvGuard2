@@ -13,14 +13,8 @@ class RideAnalysis(val points: List<TrackPoint>) {
         for (i in 1 until points.size) d[i] = d[i - 1] + distanceMeters(points[i - 1], points[i])
     }
 
-    /** Velocidade em km/h: a do GPS ou, nos percursos importados que não a têm, distância a dividir por tempo. */
-    val speedKmh: List<Float?> = points.mapIndexed { i, p ->
-        p.speed?.let { it * 3.6f } ?: run {
-            if (i == 0) return@run null
-            val s = (p.time - points[i - 1].time) / 1000.0
-            if (s <= 0) null else ((distanceM[i] - distanceM[i - 1]) / s * 3.6).toFloat()
-        }
-    }
+    /** Velocidade em km/h: a do GPS ou, nos percursos importados que não a têm, calculada. */
+    val speedKmh: List<Float?> = points.mapIndexed { i, p -> p.speed?.let { it * 3.6f } ?: speedFromDistance(i) }
 
     val altitudeM: List<Float?> = points.map { it.alt?.toFloat() }
     val leanDeg: List<Float?> = points.map { it.motion?.leanDeg }
@@ -78,6 +72,20 @@ class RideAnalysis(val points: List<TrackPoint>) {
         }
     }
 
+    /**
+     * Distância a dividir por tempo, nos ~20 s à volta do ponto. Só entre dois pontos seguidos,
+     * um salto do GPS ou uma hora arredondada ao segundo dava velocidades impossíveis.
+     */
+    private fun speedFromDistance(i: Int): Float? {
+        var a = i
+        while (a > 0 && points[i].time - points[a - 1].time <= SPEED_WINDOW_MS) a--
+        var b = i
+        while (b < points.lastIndex && points[b + 1].time - points[i].time <= SPEED_WINDOW_MS) b++
+        if (a == b && a > 0) a--   // pontos muito espaçados: usa o anterior
+        val s = (points[b].time - points[a].time) / 1000.0
+        return if (s <= 0) null else ((distanceM[b] - distanceM[a]) / s * 3.6).toFloat()
+    }
+
     private fun leanWhileMoving(side: (Float) -> Float?): Int? =
         points.indices.toList().indexOfMax { i ->
             if ((speedKmh[i] ?: 0f) < MOVING_KMH) null else leanDeg[i]?.let(side)
@@ -90,6 +98,7 @@ class RideAnalysis(val points: List<TrackPoint>) {
         const val MOVING_KMH = 8f
         const val IMPACT_G = 2.5f
         const val MAX_IMPACTS = 10
+        private const val SPEED_WINDOW_MS = 10_000L
         private const val IMPACT_GAP_MS = 10_000L
 
         /** Null se o percurso não dá para analisar: poucos pontos ou sem horas (GPX desenhado à mão). */

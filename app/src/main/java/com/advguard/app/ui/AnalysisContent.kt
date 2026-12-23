@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -164,13 +165,13 @@ fun AnalysisContent(
 @Composable
 private fun Readout(ride: RideAnalysis, selected: Int?, onStep: (Int) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF2C2C30)).padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().background(Color(0xFF2C2C30)).height(56.dp),   // altura fixa: os gráficos não podem fugir debaixo do dedo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selected == null) {
             Text(
                 "Passa o dedo num gráfico para veres o que aconteceu em cada sítio.",
-                color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                color = Color.LightGray, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 14.dp),
             )
             return@Row
         }
@@ -184,12 +185,12 @@ private fun Readout(ride: RideAnalysis, selected: Int?, onStep: (Int) -> Unit) {
                     ride.speedKmh[selected]?.let { num(it, 0) + " km/h" },
                     p.alt?.let { num(it.toFloat(), 0) + " m" },
                 ).joinToString(" · "),
-                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             p.motion?.let { m ->
                 Text(
-                    "Inclinação ${lean(m.leanDeg)} · ${if (m.pitchDeg < 0) "▼" else "▲"} ${num(abs(m.pitchDeg), 0)}° · " +
-                        "impacto ${num(m.peakG, 1)} g · trep. ${num(m.vibrationG, 1)} g",
+                    "Incl. ${lean(m.leanDeg)} · ${if (m.pitchDeg < 0) "▼" else "▲"} ${num(abs(m.pitchDeg), 0)}° · " +
+                        "pico ${num(m.peakG, 1)} g · trep. ${num(m.vibrationG, 1)} g",
                     color = Color.LightGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -207,7 +208,7 @@ private fun Summary(ride: RideAnalysis, goTo: (Int) -> Unit) {
         Tile("Média a andar", num(ride.movingAverageKmh.toFloat(), 0) + " km/h", Modifier.weight(1f))
     }
     val maxima = buildList {
-        ride.maxSpeed?.let { add(Triple("Vel. máx.", num(ride.speedKmh[it]!!, 0) + " km/h", it)) }
+        ride.maxSpeed?.let { add(Triple("Máx. km/h", num(ride.speedKmh[it]!!, 0), it)) }
         ride.maxLeanLeft?.let { add(Triple("Máx. esq.", num(abs(ride.leanDeg[it]!!), 0) + "°", it)) }
         ride.maxLeanRight?.let { add(Triple("Máx. dir.", num(ride.leanDeg[it]!!, 0) + "°", it)) }
         ride.maxPeakG?.let { add(Triple("Impacto", num(ride.peakG[it]!!, 1) + " g", it)) }

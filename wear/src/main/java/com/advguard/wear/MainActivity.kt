@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             if (list != null) items(list) { t ->
-                val origin = if (t.id.startsWith("imp_")) "Do telemóvel · " else ""
+                val origin = if (t.id.startsWith(TrackStore.PREFIX_IMPORTED)) "Do telemóvel · " else ""
                 WideButton(t.name, origin + String.format(pt, "%.1f km", t.distanceM / 1000), null) { onOpen(t) }
             }
         }
@@ -344,7 +344,7 @@ class MainActivity : ComponentActivity() {
 
     private fun sendToPhone(t: TrackSummary) {
         lifecycleScope.launch {
-            runCatching { WearSync.send(this@MainActivity, WearSync.PATH_TRACK, t.name, store.load(t.id)) }
+            runCatching { WearSync.send(this@MainActivity, WearSync.PATH_TRACK, t.name, store.loadRaw(t.id), imported = !TrackStore.hasGpsAltitude(t.id)) }
                 .onSuccess { n -> toast(if (n > 0) "Enviado" else "Telemóvel longe: segue quando ligar") }
                 .onFailure { toast("Erro: ${it.message}") }
         }

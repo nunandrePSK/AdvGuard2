@@ -125,7 +125,7 @@ class WatchTrackingService : LifecycleService() {
         if (id != null && s.points.size >= 2 && WearSettings.config.value.autoSendToPhone) {
             val ctx = applicationContext
             WearApp.scope.launch {
-                runCatching { WearSync.send(ctx, WearSync.PATH_TRACK, store.nameOf(id, s.startTime), store.load(id)) }
+                runCatching { WearSync.send(ctx, WearSync.PATH_TRACK, store.nameOf(id, s.startTime), store.loadRaw(id)) }
             }
         }
 
@@ -165,6 +165,7 @@ class WatchTrackingService : LifecycleService() {
         val moved = prev?.let { distanceMeters(it, point) } ?: 0.0
         if (prev != null && moved < MIN_STEP_M && point.time - prev.time < MAX_GAP_MS) return
 
+        // Fica com a altitude tal como o GPS a deu; a correção para o nível do mar é feita ao ler (TrackStore.load).
         store.append(id, point)
         lastSaved = point
         WatchRepository.update { it.copy(points = it.points + point, distanceM = it.distanceM + moved) }

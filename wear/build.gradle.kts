@@ -18,8 +18,8 @@ android {
         applicationId = "com.advguard.app"
         minSdk = 30          // Wear OS 3 ou mais recente
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1-wear"
+        versionCode = 3
+        versionName = "0.1.2-wear"
     }
 
     signingConfigs {

@@ -1,11 +1,9 @@
 package com.advguard.app.ui
 
-import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.view.Surface
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,9 +35,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.advguard.app.data.normalizeDegrees
+import com.advguard.app.data.screenAngles
+import com.advguard.app.tracking.LevelZero
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.max
 
 /**
@@ -50,11 +49,11 @@ import kotlin.math.max
 @Composable
 fun Inclinometer(recording: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("inclinometer", Context.MODE_PRIVATE) }
+    val zero = remember { LevelZero(context) }
     var rawRoll by remember { mutableFloatStateOf(0f) }
     var rawPitch by remember { mutableFloatStateOf(0f) }
-    var zeroRoll by remember { mutableFloatStateOf(prefs.getFloat("roll0", 0f)) }
-    var zeroPitch by remember { mutableFloatStateOf(prefs.getFloat("pitch0", 0f)) }
+    var zeroRoll by remember { mutableFloatStateOf(zero.roll) }
+    var zeroPitch by remember { mutableFloatStateOf(zero.pitch) }
     var maxLeft by remember { mutableFloatStateOf(0f) }
     var maxRight by remember { mutableFloatStateOf(0f) }
 
@@ -77,16 +76,10 @@ fun Inclinometer(recording: Boolean, modifier: Modifier = Modifier, compact: Boo
                 val now = System.currentTimeMillis()
                 if (now - lastUi < 500) return
                 lastUi = now
-                // Passa para as coordenadas do ecrã, conforme a rotação (retrato/paisagem).
-                val (sx, sy) = when (display.rotation) {
-                    Surface.ROTATION_90 -> -g[1] to g[0]
-                    Surface.ROTATION_180 -> -g[0] to -g[1]
-                    Surface.ROTATION_270 -> g[1] to -g[0]
-                    else -> g[0] to g[1]
-                }
                 // Arredonda ao grau: evita a agulha a tremer com variações mínimas.
-                rawRoll = Math.round(Math.toDegrees(atan2(sx, sy).toDouble())).toFloat()
-                rawPitch = Math.round(Math.toDegrees(atan2(g[2], hypot(sx, sy)).toDouble())).toFloat()
+                val a = screenAngles(g[0], g[1], g[2], display.rotation)
+                rawRoll = Math.round(a.roll).toFloat()
+                rawPitch = Math.round(a.pitch).toFloat()
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
@@ -94,7 +87,7 @@ fun Inclinometer(recording: Boolean, modifier: Modifier = Modifier, compact: Boo
         onDispose { sm.unregisterListener(listener) }
     }
 
-    val roll = normalize(rawRoll - zeroRoll)    // positivo = deitada para a direita
+    val roll = normalizeDegrees(rawRoll - zeroRoll)    // positivo = deitada para a direita
     val pitch = rawPitch - zeroPitch           // positivo = a subir
     if (recording) {
         if (roll < 0) maxLeft = max(maxLeft, -roll) else maxRight = max(maxRight, roll)
@@ -104,7 +97,7 @@ fun Inclinometer(recording: Boolean, modifier: Modifier = Modifier, compact: Boo
         modifier.background(Color(0xFF1C1C1E), RoundedCornerShape(10.dp))
             .clickable {
                 zeroRoll = rawRoll; zeroPitch = rawPitch
-                prefs.edit().putFloat("roll0", rawRoll).putFloat("pitch0", rawPitch).apply()
+                zero.set(rawRoll, rawPitch)
             }
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -150,11 +143,4 @@ private fun leanColor(deg: Float) = when {
     deg >= 40 -> Color(0xFFEF5350)
     deg >= 25 -> Color(0xFFFFB74D)
     else -> Color.White
-}
-
-private fun normalize(a: Float): Float {
-    var x = a
-    while (x > 180) x -= 360
-    while (x < -180) x += 360
-    return x
 }

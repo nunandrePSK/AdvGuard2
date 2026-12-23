@@ -6,6 +6,17 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/**
+ * O que os sensores do telemóvel sentiram desde o ponto anterior até este.
+ * Fica junto do ponto, para se saber onde é que cada coisa aconteceu.
+ */
+data class Motion(
+    val leanDeg: Float,    // maior inclinação lateral nesse troço: negativo = esquerda, positivo = direita
+    val pitchDeg: Float,   // subida (positivo) ou descida (negativo), em média
+    val peakG: Float,      // pancada mais forte; 1 g é o normal, parado
+    val vibrationG: Float, // trepidação média (terreno mau = mais alto)
+)
+
 /** Um ponto GPS gravado. */
 data class TrackPoint(
     val time: Long,        // epoch em milissegundos
@@ -14,10 +25,14 @@ data class TrackPoint(
     val alt: Double?,      // metros
     val speed: Float?,     // m/s
     val accuracy: Float?,  // metros
+    val motion: Motion? = null,  // só nas voltas gravadas com sensores
 ) {
-    fun toCsv(): String = listOf(
-        time, lat, lon, alt ?: "", speed ?: "", accuracy ?: ""
-    ).joinToString(",")
+    /** As voltas sem sensores ficam com 6 colunas, como sempre; as outras têm mais 4. */
+    fun toCsv(): String {
+        val base = listOf<Any>(time, lat, lon, alt ?: "", speed ?: "", accuracy ?: "")
+        val m = motion ?: return base.joinToString(",")
+        return (base + listOf(m.leanDeg, m.pitchDeg, m.peakG, m.vibrationG)).joinToString(",")
+    }
 
     companion object {
         fun fromCsv(line: String): TrackPoint? {
@@ -31,8 +46,15 @@ data class TrackPoint(
                     alt = p.getOrNull(3)?.toDoubleOrNull(),
                     speed = p.getOrNull(4)?.toFloatOrNull(),
                     accuracy = p.getOrNull(5)?.toFloatOrNull(),
+                    motion = motionFromCsv(p),
                 )
             }.getOrNull()
+        }
+
+        private fun motionFromCsv(p: List<String>): Motion? {
+            if (p.size < 10) return null
+            val v = (6..9).map { p[it].toFloatOrNull() ?: return null }
+            return Motion(v[0], v[1], v[2], v[3])
         }
     }
 }

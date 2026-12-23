@@ -32,4 +32,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     api(libs.play.services.wearable)
     api(libs.kotlinx.coroutines.play.services)
+    testImplementation(libs.junit)
 }

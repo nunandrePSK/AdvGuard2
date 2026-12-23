@@ -7,17 +7,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.Ringtone
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.telecom.TelecomManager
-import android.telephony.SmsManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -27,6 +28,7 @@ import com.advguard.app.R
 import com.advguard.app.cloud.Cloud
 import com.advguard.app.tracking.TrackingRepository
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,19 +46,22 @@ import java.util.Locale
 sealed interface CrashState {
     data object Idle : CrashState
     data class Countdown(val secondsLeft: Int, val reason: String, val test: Boolean) : CrashState
-    data class Done(val summary: String, val test: Boolean) : CrashState
+    /** [pending]: ainda há SMS por sair e a app continua a tentar. */
+    data class Done(val summary: String, val test: Boolean, val pending: Boolean = false) : CrashState
 }
 
 /**
  * O que acontece depois de detetar uma queda:
  * contagem decrescente com alarme alto → se ninguém carregar em "Estou bem",
  * envia SMS com a localização a todos os contactos e liga para o número definido.
+ * Tudo o que acontece fica no [EmergencyLog].
  */
 object Emergency {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var ringtone: Ringtone? = null
+    private val smsSender by lazy { SmsSender(app) }
 
     private val _state = MutableStateFlow<CrashState>(CrashState.Idle)
     val state: StateFlow<CrashState> = _state.asStateFlow()
@@ -70,9 +75,13 @@ object Emergency {
     }
 
     fun trigger(reason: String, test: Boolean = false) {
-        if (_state.value is CrashState.Countdown) return
+        val now = _state.value
+        if (now is CrashState.Countdown) return
+        // Um teste nunca pode parar um pedido de ajuda a sério que ainda está a tentar sair.
+        if (test && now is CrashState.Done && now.pending) return
         val cfg = SafetySettings.config.value
         job?.cancel()
+        if (!test) EmergencyLog.add("Queda detetada: $reason")
         job = scope.launch {
             startAlarm()
             for (s in cfg.countdownSeconds downTo 1) {
@@ -81,15 +90,19 @@ object Emergency {
                 delay(1000)
             }
             stopAlarm()
-            val summary = if (test) describe(cfg) else sendHelp(cfg, reason)
-            _state.value = CrashState.Done(summary, test)
             NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID)
-            if (!test) showDoneNotification(summary)
+            if (test) _state.value = CrashState.Done(describe(cfg), test = true) else sendHelp(cfg, reason)
         }
     }
 
-    /** "Estou bem": cancela tudo. */
+    /** "Estou bem": cancela tudo, incluindo os SMS que ainda não saíram. */
     fun cancel() {
+        val now = _state.value
+        if (now is CrashState.Countdown && !now.test) EmergencyLog.add("Cancelado: estás bem")
+        if (now is CrashState.Done && now.pending) {
+            EmergencyLog.add("Paraste de repetir o SMS")
+            NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID + 1)
+        }
         job?.cancel()
         job = null
         stopAlarm()
@@ -98,7 +111,8 @@ object Emergency {
     }
 
     fun dismissDone() {
-        if (_state.value is CrashState.Done) _state.value = CrashState.Idle
+        val now = _state.value
+        if (now is CrashState.Done && !now.pending) _state.value = CrashState.Idle
     }
 
     // ---------- alarme ----------
@@ -146,7 +160,7 @@ object Emergency {
     private fun describe(cfg: SafetyConfig): String = buildString {
         append("TESTE: nada foi enviado.\n")
         if (cfg.smsTargets.isNotEmpty()) append("Enviaria SMS para ${cfg.smsTargets.joinToString(", ")}.\n")
-        if (cfg.callNumber.isNotBlank()) append("Ligaria para ${cfg.callNumber}.\n")
+        if (cfg.callNumber.isNotBlank()) append("Ligaria para ${cfg.callNumber}, ${route(headsetName())}.\n")
         append(if (Cloud.ready) "O SMS levaria um link para o trajeto feito." else "Sem conta iniciada: o SMS não levaria o link do trajeto.")
     }
 
@@ -166,59 +180,74 @@ object Emergency {
         return withTimeoutOrNull(12_000) { upload.await() }
     }
 
-    @SuppressLint("MissingPermission")
-    private suspend fun sendHelp(cfg: SafetyConfig, reason: String): String {
+    /** Envia os SMS e faz a chamada, e vai atualizando o resumo no ecrã (ver [HelpSender]). */
+    private suspend fun sendHelp(cfg: SafetyConfig, reason: String) {
         val link = shareTrack(cfg, reason)
         val text = message(cfg, reason, link)
-        val results = mutableListOf<String>()
-        results += if (link != null) "Trajeto partilhado: $link" else "Trajeto não partilhado (sem rede ou sem conta)"
-
-        // SMS primeiro: chegam mesmo que a chamada não seja atendida.
-        if (cfg.smsTargets.isNotEmpty()) {
-            if (granted(android.Manifest.permission.SEND_SMS)) {
-                val sms = smsManager()
-                for (n in cfg.smsTargets) {
-                    val ok = runCatching {
-                        sms.sendMultipartTextMessage(n, null, sms.divideMessage(text), null, null)
-                    }.isSuccess
-                    results += if (ok) "SMS enviado para $n" else "Falhou o SMS para $n"
-                }
-            } else results += "Sem permissão para enviar SMS"
-        }
-
-        // Depois a chamada. O TelecomManager liga sem precisar de abrir um ecrã,
-        // por isso funciona com o telemóvel bloqueado e a app em segundo plano.
-        if (cfg.callNumber.isNotBlank()) {
-            results += if (granted(android.Manifest.permission.CALL_PHONE)) {
-                runCatching {
-                    val tm = app.getSystemService(TelecomManager::class.java)
-                    tm.placeCall(Uri.fromParts("tel", cfg.callNumber, null), Bundle().apply {
-                        putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true)
-                    })
-                    "A ligar para ${cfg.callNumber}"
-                }.getOrElse { "Falhou a chamada para ${cfg.callNumber}" }
-            } else "Sem permissão para fazer chamadas"
-        }
-        return results.joinToString("\n")
+        val canSms = cfg.smsTargets.isEmpty() || granted(android.Manifest.permission.SEND_SMS)
+        if (!canSms) EmergencyLog.add("Sem permissão para enviar SMS")
+        val header = listOfNotNull(
+            if (link != null) "Trajeto partilhado: $link" else "Trajeto não partilhado (sem rede ou sem conta)",
+            "Sem permissão para enviar SMS".takeIf { !canSms },
+        )
+        HelpSender(
+            numbers = if (canSms) cfg.smsTargets.distinct() else emptyList(),
+            sendSms = { n -> smsSender.send(n, text) },
+            placeCall = { placeCall(cfg) },
+            inCall = { app.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_IN_CALL },
+            log = EmergencyLog::add,
+            show = { lines, pending ->
+                val summary = (header + lines).joinToString("\n")
+                _state.value = CrashState.Done(summary, test = false, pending = pending)
+                showDoneNotification(summary, pending)
+            },
+            now = SystemClock::elapsedRealtime,
+        ).run()
     }
 
-    /** Envia um SMS de teste, para confirmar que os números e a permissão estão bem. */
+    /**
+     * Liga para o número de emergência. O TelecomManager liga sem precisar de abrir um ecrã,
+     * por isso funciona com o telemóvel bloqueado e a app em segundo plano.
+     */
     @SuppressLint("MissingPermission")
-    fun sendTestSms(): String {
-        val cfg = SafetySettings.config.value
-        if (cfg.smsTargets.isEmpty()) return "Não há números para SMS"
-        if (!granted(android.Manifest.permission.SEND_SMS)) return "Sem permissão para enviar SMS"
-        val sms = smsManager()
-        val text = "AdvGuard: isto é um TESTE do alerta de quedas. Está tudo bem."
-        return cfg.smsTargets.joinToString("\n") { n ->
-            if (runCatching { sms.sendTextMessage(n, null, text, null, null) }.isSuccess) "SMS de teste enviado para $n"
-            else "Falhou o SMS para $n"
-        }
+    private fun placeCall(cfg: SafetyConfig): String? {
+        if (cfg.callNumber.isBlank()) return null
+        val result = if (granted(android.Manifest.permission.CALL_PHONE)) {
+            val headset = headsetName()
+            runCatching {
+                app.getSystemService(TelecomManager::class.java)
+                    .placeCall(Uri.fromParts("tel", cfg.callNumber, null), Bundle().apply {
+                        // Pedir alta voz tirava o som do auricular do capacete, e podes estar longe da mota.
+                        if (headset == null) putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true)
+                    })
+                "A ligar para ${cfg.callNumber} (${route(headset)})"
+            }.getOrElse { "Falhou a chamada para ${cfg.callNumber}" }
+        } else "Sem permissão para fazer chamadas"
+        EmergencyLog.add(result)
+        return result
     }
 
-    private fun smsManager(): SmsManager =
-        if (Build.VERSION.SDK_INT >= 31) app.getSystemService(SmsManager::class.java)
-        else @Suppress("DEPRECATION") SmsManager.getDefault()
+    private fun route(headset: String?) = if (headset != null) "pelo auricular $headset" else "em alta voz"
+
+    /** O nome do auricular ligado que dá para chamadas, ou null se não houver nenhum. */
+    private fun headsetName(): String? =
+        app.getSystemService(AudioManager::class.java)
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            // O relógio também aparece como auricular Bluetooth, mas a chamada não deve contar com ele.
+            .firstOrNull { it.type in HEADSETS && !it.productName.contains("watch", ignoreCase = true) }
+            ?.productName?.toString()
+
+    /** Envia um SMS de teste e espera pela confirmação, para saber que os números e a permissão estão bem. */
+    suspend fun sendTestSms(): String = coroutineScope {
+        val cfg = SafetySettings.config.value
+        if (cfg.smsTargets.isEmpty()) return@coroutineScope "Não há números para SMS"
+        if (!granted(android.Manifest.permission.SEND_SMS)) return@coroutineScope "Sem permissão para enviar SMS"
+        val text = "AdvGuard: isto é um TESTE do alerta de quedas. Está tudo bem."
+        cfg.smsTargets.distinct().map { n -> async { n to smsSender.send(n, text) } }.map { it.await() }
+            .joinToString("\n") { (n, failure) ->
+                if (failure == null) "SMS de teste enviado para $n" else "O SMS para $n não saiu: $failure"
+            }
+    }
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(app, p) == PackageManager.PERMISSION_GRANTED
 
@@ -251,12 +280,13 @@ object Emergency {
         runCatching { nm.notify(NOTIFICATION_ID, n) }
     }
 
-    private fun showDoneNotification(summary: String) {
+    private fun showDoneNotification(summary: String, pending: Boolean) {
         val nm = NotificationManagerCompat.from(app)
         if (!nm.areNotificationsEnabled()) return
         val n = NotificationCompat.Builder(app, AdvGuardApp.CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Pedido de ajuda enviado")
+            .setContentTitle(if (pending) "A pedir ajuda…" else "Pedido de ajuda terminado")
+            .setOnlyAlertOnce(true)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
             .setContentText(summary)
             .build()
@@ -264,4 +294,9 @@ object Emergency {
     }
 
     private const val NOTIFICATION_ID = 20
+
+    private val HEADSETS = setOf(
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+    )
 }

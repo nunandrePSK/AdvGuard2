@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.advguard.app.data.Odometer
 import com.advguard.app.safety.Emergency
+import com.advguard.app.safety.EmergencyLog
 import com.advguard.app.cloud.Cloud
 import com.advguard.app.cloud.Supabase
 import com.advguard.app.safety.SafetySettings
@@ -17,6 +18,7 @@ class AdvGuardApp : Application() {
         MapLibre.getInstance(this)
         Odometer.init(this)
         SafetySettings.init(this)
+        EmergencyLog.init(this)
         Emergency.init(this)
         Supabase.init(this)
         Cloud.init(this)

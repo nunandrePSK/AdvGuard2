@@ -114,14 +114,12 @@ class CrashDetector(
         val tilt = if (ridingReady) angleDeg(gravity, ridingGravity) else 0f
         val stopped = speedKmh < STOPPED_KMH
         val recentlyMoving = now - lastMovingAt < RECENT_MOVING_MS
-        // Parado também se cai para o lado, com a mota em cima: a inclinação fica armada mais tempo.
-        val tiltArmed = now - lastMovingAt < TILT_ARMED_MS
         val impactRecent = now - lastImpactAt < IMPACT_WINDOW_MS
 
         val reason = when {
             !stopped -> null
             impactRecent && recentlyMoving -> "impacto de %.1f g seguido de paragem".format(peakG)
-            tilt > s.tiltDeg && (tiltArmed || candidate != null) -> "mota deitada (%.0f°) e parada".format(tilt)
+            tilt > s.tiltDeg && (recentlyMoving || candidate != null) -> "mota deitada (%.0f°) e parada".format(tilt)
             else -> null
         }
 
@@ -162,7 +160,6 @@ class CrashDetector(
         private const val MOVING_KMH = 8f
         private const val STOPPED_KMH = 4f
         private const val RECENT_MOVING_MS = 60_000L
-        private const val TILT_ARMED_MS = 5 * 60_000L
         private const val TEST_MS = 60_000L
         private const val IMPACT_WINDOW_MS = 20_000L
         private const val RETRIGGER_MS = 120_000L

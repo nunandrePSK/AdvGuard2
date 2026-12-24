@@ -94,6 +94,12 @@ Para abrir no Android Studio: File > Open e escolhe esta pasta.
 
 Em Authentication > Sign In / Providers podes desligar "Confirm email" para as contas ficarem ativas logo.
 
+### Pedido de ajuda
+Um SMS só conta como enviado quando o telemóvel confirma que saiu. Sem rede, a app repete até sair
+(durante 2 horas, com a gravação ligada) e volta a ligar quando houver rede. Com um auricular ligado a chamada
+sai por ele; sem auricular, sai em alta voz. O volume vai para o máximo e, se o auricular ficar fora de alcance
+a meio, a app pede alta voz (há telemóveis que não deixam; o registo diz se resultou). As horas de tudo ficam em Segurança > Registo dos pedidos de ajuda.
+
 ### Trajeto no SMS de queda
 Corre `supabase/emergency.sql` uma vez no SQL Editor. Quando há uma queda e tens conta iniciada,
 a app põe o trajeto feito até ali na nuvem e junta ao SMS um link `WEB_URL/?s=código`

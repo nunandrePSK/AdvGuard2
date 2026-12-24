@@ -65,7 +65,7 @@ class CrashDetector(
         if (gravityReady) { gravity.copyInto(ridingGravity); ridingReady = true }
         lastMovingAt = now
         lastTriggerAt = 0L
-        testUntil = now + RECENT_MOVING_MS
+        testUntil = now + TEST_MS
     }
 
     /** O serviço chama isto a cada posição GPS. */
@@ -79,6 +79,14 @@ class CrashDetector(
         val x = e.values[0]; val y = e.values[1]; val z = e.values[2]
         val g = sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH
         val s = sensitivity()
+
+        // O teste acabou sem disparar: desarma tudo. Senão, pousar o telemóvel a seguir pedia ajuda a sério.
+        if (testUntil != 0L && now >= testUntil) {
+            testUntil = 0L
+            lastMovingAt = 0L
+            stillSince = 0L
+            candidate = null
+        }
 
         // Filtro passa-baixo (~1 s) para ter a direção da gravidade sem a vibração.
         if (!gravityReady) {
@@ -152,6 +160,7 @@ class CrashDetector(
         private const val MOVING_KMH = 8f
         private const val STOPPED_KMH = 4f
         private const val RECENT_MOVING_MS = 60_000L
+        private const val TEST_MS = 60_000L
         private const val IMPACT_WINDOW_MS = 20_000L
         private const val RETRIGGER_MS = 120_000L
     }

@@ -53,9 +53,21 @@ fun CrashOverlay(state: CrashState) {
         }
         is CrashState.Done -> AlertDialog(
             onDismissRequest = { Emergency.dismissDone() },
-            title = { Text(if (state.test) "Teste concluído" else "Pedido de ajuda enviado") },
+            title = {
+                Text(
+                    when {
+                        state.test -> "Teste concluído"
+                        state.pending -> "A pedir ajuda…"
+                        else -> "Pedido de ajuda terminado"
+                    }
+                )
+            },
             text = { Text(state.summary) },
-            confirmButton = { TextButton(onClick = { Emergency.dismissDone() }) { Text("OK") } },
+            confirmButton = {
+                // Enquanto houver SMS por sair, só um toque neste botão é que pára (o "voltar" não chega).
+                if (state.pending) TextButton(onClick = { Emergency.cancel() }) { Text("Estou bem, parar") }
+                else TextButton(onClick = { Emergency.dismissDone() }) { Text("OK") }
+            },
         )
         CrashState.Idle -> {}
     }

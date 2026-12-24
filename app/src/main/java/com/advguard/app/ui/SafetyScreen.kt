@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
@@ -47,8 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.advguard.app.safety.Emergency
+import com.advguard.app.safety.EmergencyLog
 import com.advguard.app.safety.SafetySettings
 import com.advguard.app.safety.Sensitivity
+import kotlinx.coroutines.launch
 
 /** Definições da deteção de quedas. */
 @Composable
@@ -57,6 +60,9 @@ fun SafetyScreen() {
     val cfg by SafetySettings.config.collectAsStateWithLifecycle()
     val tracking by TrackingRepository.state.collectAsStateWithLifecycle()
     fun has(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+    val log by EmergencyLog.lines.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var sendingTest by remember { mutableStateOf(false) }
     var smsOk by remember { mutableStateOf(has(Manifest.permission.SEND_SMS)) }
     var callOk by remember { mutableStateOf(has(Manifest.permission.CALL_PHONE)) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
@@ -209,10 +215,22 @@ fun SafetyScreen() {
             Button(onClick = { Emergency.trigger("teste manual", test = true) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Simular queda (não envia nada)")
             }
-            OutlinedButton(onClick = {
-                Toast.makeText(context, Emergency.sendTestSms(), Toast.LENGTH_LONG).show()
+            OutlinedButton(enabled = !sendingTest, onClick = {
+                sendingTest = true
+                scope.launch {
+                    try {
+                        Toast.makeText(context, Emergency.sendTestSms(), Toast.LENGTH_LONG).show()
+                    } finally {
+                        sendingTest = false
+                    }
+                }
             }, modifier = Modifier.fillMaxWidth()) {
-                Text("Enviar SMS de teste")
+                Text(if (sendingTest) "A enviar…" else "Enviar SMS de teste")
+            }
+            OutlinedButton(enabled = callOk && cfg.callNumber.isNotBlank(), onClick = {
+                Toast.makeText(context, Emergency.testCall(), Toast.LENGTH_LONG).show()
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text("Fazer chamada de teste (liga mesmo)")
             }
             Spacer(Modifier.height(8.dp))
             Label("Testar a deteção a sério")
@@ -231,6 +249,12 @@ fun SafetyScreen() {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (tracking.recording) "Armar teste (1 min)" else "Armar teste (começa a gravar primeiro)") }
             Text("A deteção só está ativa enquanto gravas uma volta.", color = Color.Gray, fontSize = 13.sp)
+        }
+
+        Card {
+            Label("Registo dos pedidos de ajuda")
+            if (log.isEmpty()) Text("Ainda não houve nenhum.", color = Color.Gray, fontSize = 13.sp)
+            for (line in log.takeLast(20).asReversed()) Text(line, color = Color.LightGray, fontSize = 13.sp)
         }
     }
 }

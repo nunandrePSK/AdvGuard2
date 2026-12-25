@@ -92,6 +92,10 @@ Para abrir no Android Studio: File > Open e escolhe esta pasta.
 2. Em `gradle.properties`, preenche `supabaseUrl` e `supabaseKey` (a *publishable key*, nunca a secreta).
 3. Em `web/index.html`, preenche as mesmas duas linhas e abre o ficheiro no browser para ver as voltas e os amigos no PC.
 
+Ao escolher uma volta (ou abrir um GPX), a página mostra a mesma análise da app: velocidade, altitude e, nas voltas
+com sensores, inclinação, impactos e trepidação, com os gráficos ligados ao mapa. As contas estão repetidas em
+`RideAnalysis.kt` e em `analyse()` no `web/index.html`: quem mudar uma regra tem de a mudar nos dois sítios.
+
 Em Authentication > Sign In / Providers podes desligar "Confirm email" para as contas ficarem ativas logo.
 
 ### Trajeto no SMS de queda

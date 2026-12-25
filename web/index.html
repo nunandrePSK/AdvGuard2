@@ -35,11 +35,60 @@
   #sos .alert { background:#b71c1c; border-radius:10px; padding:12px; font-size:15px; line-height:1.4; }
   #sos a.go { background:var(--accent); color:#000; border:none; }
   .pin { background:#e53935; width:20px; height:20px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 8px #000; }
+  #main { flex:1; min-width:0; display:flex; }
+  #map { min-width:0; }
+  /* Análise da volta: as mesmas cores do ecrã de análise da app. */
+  #an { width:clamp(420px, 42vw, 820px); display:flex; flex-direction:column; border-left:1px solid #2a2a2e; }
+  #anTop { background:var(--bg); }
+  #anHead { display:flex; align-items:center; gap:8px; padding:10px 14px; }
+  #anName { flex:1; margin:0; font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #anHead button, #readout button, #chips button { background:transparent; color:#fff; border:1px solid #55555c; padding:6px 12px; font-weight:500; }
+  #readout { background:#2c2c30; height:60px; display:flex; align-items:center; gap:8px; padding:0 10px; text-align:center; }
+  #readout button { border:none; font-size:24px; line-height:1; padding:8px 14px; }
+  #readout div { flex:1; min-width:0; font-size:14px; line-height:1.45; font-variant-numeric:tabular-nums; }
+  #readout div span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #readB { color:#ccccd0; }
+  #anBody { overflow:auto; flex:1; padding:10px 12px 24px; display:flex; flex-direction:column; gap:8px; }
+  #anBody > * { flex:none; }
+  .tiles { display:flex; gap:8px; }
+  .tile { flex:1; min-width:0; background:var(--panel); color:#fff; border:none; border-radius:10px; padding:7px 6px; text-align:center; font-weight:400; }
+  button.tile { background:#2c2c30; }
+  .tile span { display:block; color:var(--muted); font-size:12px; white-space:nowrap; }
+  .tile b { font-size:17px; font-weight:600; white-space:nowrap; }
+  #chips { display:flex; gap:8px; flex-wrap:wrap; }
+  #chips button.on { background:#4a4458; border-color:#4a4458; }
+  #chips button:disabled { opacity:.35; cursor:default; }
+  .chart { background:var(--panel); border-radius:10px; padding:10px; }
+  .chart .t { display:flex; gap:8px; font-size:14px; color:#ccccd0; }
+  .chart .t span { flex:1; }
+  .chart .t b { color:#fff; font-weight:600; font-variant-numeric:tabular-nums; }
+  .chart svg { display:block; width:100%; height:124px; margin-top:6px; cursor:crosshair; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+  .chart text { fill:#aaaaaf; font-size:11px; }
+  .grid { stroke:#3a3a40; }
+  .line { fill:none; stroke:#e67e00; stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round; }
+  .cross { stroke:#fff; }
+  .dot { fill:#fff; stroke:var(--panel); stroke-width:2; }
+  #anBody h3 { font-size:16px; margin:8px 0 0; }
+  .impact { display:flex; justify-content:space-between; align-items:baseline; gap:10px; background:var(--panel); color:#fff; padding:11px 14px; }
+  .impact span { color:var(--muted); font-size:14px; font-weight:400; }
+  .impact.sel { background:#3a3a40; }
+  #anHead button:hover, #readout button:hover, #chips button:not(.on):not(:disabled):hover, button.tile:hover, .impact:hover { background:#3a3a40; }
+  @media (max-width: 1100px) {
+    #main { flex-direction:column; }
+    #an { width:100%; flex:1.4; min-height:0; border-left:none; border-top:1px solid #2a2a2e; }
+  }
   @media (max-width: 700px) {
     body { flex-direction:column; height:auto; min-height:100vh; }
     #side { width:100%; border-right:none; }
     #list { max-height:35vh; }
-    #map { flex:none; height:65vh; }
+    #main { flex:none; display:block; }
+    #map { height:65vh; }
+    /* Com a análise aberta, o mapa e os valores ficam presos no topo enquanto os gráficos rolam. */
+    #main.an #map { height:34vh; position:sticky; top:0; z-index:2; }
+    #anTop { position:sticky; top:34vh; z-index:2; }
+    #an { display:block; }
+    #anBody { overflow:visible; }
+    #readout div { font-size:13px; }
   }
 </style>
 </head>
@@ -76,7 +125,23 @@
     <a class="btn" href="AdvGuard.apk" download>Instalar a app AdvGuard (Android)</a>
   </div>
 </div>
-<div id="map"></div>
+<div id="main">
+  <div id="map"></div>
+  <section id="an" aria-label="Análise da volta" hidden>
+    <div id="anTop">
+      <div id="anHead">
+        <h2 id="anName"></h2>
+        <button id="anClose" type="button">Fechar</button>
+      </div>
+      <div id="readout">
+        <button id="prev" type="button" aria-label="Ponto anterior">‹</button>
+        <div><span id="readA"></span><span id="readB"></span></div>
+        <button id="next" type="button" aria-label="Ponto seguinte">›</button>
+      </div>
+    </div>
+    <div id="anBody"></div>
+  </section>
+</div>
 
 <script type="module">
 // ===== Configuração: o mesmo Project URL e publishable key da app =====
@@ -106,13 +171,29 @@ map.on("load", () => {
   map.addSource("track", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({ id: "track", type: "line", source: "track",
     paint: { "line-color": "#2979ff", "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
+  // Análise: troço que está nos gráficos, impactos (vermelho) e ponto escolhido (branco).
+  for (const id of ["visible", "impacts", "marker"]) map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "visible", type: "line", source: "visible",
+    paint: { "line-color": "#ff8f00", "line-width": 6 }, layout: { "line-cap": "round", "line-join": "round" } });
+  map.addLayer({ id: "impacts", type: "circle", source: "impacts",
+    paint: { "circle-color": "#ef5350", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+  map.addLayer({ id: "marker", type: "circle", source: "marker",
+    paint: { "circle-color": "#fff", "circle-radius": 8, "circle-stroke-color": "#000", "circle-stroke-width": 2 } });
+  // Linha invisível e larga por cima, para ser fácil acertar no trajeto com o rato ou o dedo.
+  map.addLayer({ id: "track-hit", type: "line", source: "track", paint: { "line-color": "#000", "line-width": 24, "line-opacity": 0 } });
+  for (const ev of ["mousemove", "click"]) map.on(ev, "track-hit", (e) => analysis?.selectNear(e.lngLat));
 });
 
-let current = null;        // volta mostrada: { name, points: [[lat, lon, alt, ms], ...] }
+// Volta mostrada: { name, points: [[lat, lon, alt, ms], ...] }. As voltas com sensores têm mais 5 valores
+// por ponto: velocidade em m/s, inclinação, declive, pico em g e trepidação (ver Cloud.uploadTrack na app).
+let current = null;
+let analysis = null;       // painel de análise aberto (ver openAnalysis)
 
 async function drawPoints(name, points) {
-  await mapReady;
   current = { name, points };
+  await mapReady;
+  if (current.points !== points) return;   // entretanto foi escolhida outra volta
+  map.resize();                            // o painel de análise pode ter mudado o tamanho do mapa
   const coords = points.map((p) => [p[1], p[0]]);
   map.getSource("track").setData({ type: "Feature", geometry: { type: "LineString", coordinates: coords } });
   if (coords.length) {
@@ -128,7 +209,9 @@ async function showTrack(t, el) {
   document.querySelectorAll(".track.sel").forEach((e) => e.classList.remove("sel"));
   el.classList.add("sel");
   const { data, error } = await sb.from("tracks").select("name, points").eq("id", t.id).single();
+  if (!el.classList.contains("sel")) return;   // entretanto foi escolhida outra volta
   if (error) return alert(error.message);
+  openAnalysis(data.name, data.points);
   drawPoints(data.name, data.points);
 }
 
@@ -209,7 +292,357 @@ async function openFile(file) {
   if (!points.length) return alert("Este ficheiro não tem pontos GPX.");
   const name = xml.getElementsByTagName("name")[0]?.textContent || file.name.replace(/\.gpx$/i, "");
   document.querySelectorAll(".track.sel").forEach((e) => e.classList.remove("sel"));
+  openAnalysis(name, points);
   drawPoints(name, points);
+}
+
+// ===== Análise da volta =====
+// As contas são as mesmas da app (RideAnalysis.kt): se mudares uma regra lá, muda-a também aqui.
+const MOVING_KMH = 8, IMPACT_G = 2.5, MAX_IMPACTS = 10, IMPACT_GAP_MS = 10000, SPEED_WINDOW_MS = 10000;
+const MAX_CALC_KMH = 160;   // só no site: acima disto, uma velocidade calculada é um salto do GPS (há vários nas voltas antigas)
+
+function distanceMeters(a, b) {
+  const rad = Math.PI / 180;
+  const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2 +
+    Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2;
+  return 2 * 6371000 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/** Null se o percurso não dá para analisar: poucos pontos ou sem horas (rota desenhada à mão). */
+function analyse(raw) {
+  const pts = raw.filter((p) => p[3] > 0).sort((a, b) => a[3] - b[3]);
+  const n = pts.length;
+  // A app dá horas inventadas, com 1 ms entre pontos, às rotas importadas sem horas.
+  if (n < 2 || pts[n - 1][3] - pts[0][3] < n * 10) return null;
+  const time = pts.map((p) => p[3] - pts[0][3]);   // ms desde o início
+  const dist = [0];
+  for (let i = 1; i < n; i++) dist.push(dist[i - 1] + distanceMeters(pts[i - 1], pts[i]));
+
+  // Sem velocidade do GPS: distância a dividir por tempo, nos ~20 s à volta do ponto.
+  const speedFromDistance = (i) => {
+    let a = i, b = i;
+    while (a > 0 && time[i] - time[a - 1] <= SPEED_WINDOW_MS) a--;
+    while (b < n - 1 && time[b + 1] - time[i] <= SPEED_WINDOW_MS) b++;
+    if (a === b && a > 0) a--;
+    const s = (time[b] - time[a]) / 1000;
+    const kmh = s > 0 ? (dist[b] - dist[a]) / s * 3.6 : null;
+    return kmh > MAX_CALC_KMH ? null : kmh;
+  };
+  const motion = pts.map((p) => p.length >= 9 && p.slice(5, 9).every((v) => typeof v === "number"));
+  const column = (c) => pts.map((p, i) => (motion[i] ? p[c] : null));
+  const speed = pts.map((p, i) => (p[4] != null ? p[4] * 3.6 : speedFromDistance(i)));
+  const alt = pts.map((p) => p[2] ?? null);
+  const lean = column(5), pitch = column(6), peak = column(7), vib = column(8);
+
+  const indexOfMax = (value) => {
+    let best = null, max = -Infinity;
+    for (let i = 0; i < n; i++) { const v = value(i); if (v != null && v > max) { max = v; best = i; } }
+    return best;
+  };
+  const moving = (i) => (speed[i] ?? 0) >= MOVING_KMH;   // parado, mexer no telemóvel dava máximos falsos
+  let m = 0, ms = 0;
+  for (let i = 1; i < n; i++) if (moving(i)) { m += dist[i] - dist[i - 1]; ms += time[i] - time[i - 1]; }
+
+  const impacts = [];
+  const strong = peak.map((g, i) => i).filter((i) => (peak[i] ?? 0) >= IMPACT_G).sort((a, b) => peak[b] - peak[a]);
+  for (const i of strong) {
+    if (impacts.length === MAX_IMPACTS) break;
+    if (impacts.every((j) => Math.abs(time[j] - time[i]) >= IMPACT_GAP_MS)) impacts.push(i);
+  }
+
+  return {
+    pts, time, dist, speed, alt, lean, pitch, peak, vib, motion, impacts,
+    duration: time[n - 1],
+    hasMotion: motion.includes(true),
+    movingAverage: ms > 0 ? m / (ms / 1000) * 3.6 : 0,
+    maxSpeed: indexOfMax((i) => speed[i]),
+    maxLeft: indexOfMax((i) => (moving(i) && lean[i] < 0 ? -lean[i] : null)),
+    maxRight: indexOfMax((i) => (moving(i) && lean[i] > 0 ? lean[i] : null)),
+    maxPeak: indexOfMax((i) => peak[i]),
+    /** O ponto gravado mais próximo de um momento da volta. */
+    indexAt(t) {
+      let lo = 0, hi = n - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (time[mid] < t) lo = mid + 1; else hi = mid; }
+      return lo > 0 && t - time[lo - 1] <= time[lo] - t ? lo - 1 : lo;
+    },
+  };
+}
+
+const num = (v, d) => { const s = v.toLocaleString("pt-PT", { minimumFractionDigits: d, maximumFractionDigits: d }); return /^-[0,]+$/.test(s) ? s.slice(1) : s; };
+const fmtLean = (v) => { const a = num(Math.abs(v), 0); return a === "0" ? "0°" : (v < 0 ? "E " : "D ") + a + "°"; };
+const fmtClock = (ms) => { const s = Math.floor(ms / 1000), p = (x) => String(x).padStart(2, "0"), h = Math.floor(s / 3600); return (h ? h + ":" : "") + p(Math.floor(s % 3600 / 60)) + ":" + p(s % 60); };
+
+function html(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  if (tag === "button") e.type = "button";
+  return e;
+}
+function svg(tag, attrs, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+/** 1, 2 ou 5 vezes uma potência de 10, o maior que não passe de v. */
+function niceStep(v) { const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return p * (f >= 5 ? 5 : f >= 2 ? 2 : 1); }
+
+/** Escala com números redondos. É sempre a da volta toda: o zoom não faz um troço calmo parecer violento. */
+function axis(values, symmetric) {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of values) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (lo === Infinity) return null;
+  if (symmetric) {
+    hi = Math.max(Math.abs(lo), Math.abs(hi), 10);
+    const s = niceStep(hi), t = Math.floor(hi / s) * s;
+    return { min: -hi, max: hi, ticks: [-t, 0, t] };
+  }
+  if (lo >= 0 && lo < hi / 2) lo = 0;   // só a altitude pode começar longe do zero
+  if (hi - lo < 1) hi = lo + 1;
+  const step = niceStep((hi - lo) / 2), min = Math.floor(lo / step) * step, max = Math.ceil(hi / step) * step;
+  const ticks = [];
+  for (let k = 0; min + k * step <= max + step / 100; k++) ticks.push(min + k * step);
+  return { min, max, ticks };
+}
+
+const LEFT = 44, HEIGHT = 124, TOP = 6, BOTTOM = HEIGHT - 20;
+const GAP_MS = 60000;   // buraco maior do que isto (sem GPS): a linha interrompe-se
+
+/** Gráfico de um valor ao longo do tempo da volta. */
+function timeChart(ride, title, values, format, symmetric, onSelect) {
+  const scale = axis(values, symmetric);
+  if (!scale) return null;
+  const el = html("div", "chart"), head = html("div", "t"), now = html("b");
+  head.append(html("span", null, title), now);
+  const root = svg("svg", { role: "img", "aria-label": title + " ao longo da volta" });
+  const base = svg("g", {}), cross = svg("line", { class: "cross", y1: TOP, y2: BOTTOM }), dot = svg("circle", { class: "dot", r: 5 });
+  root.append(base, cross, dot);
+  el.append(head, root);
+
+  let width = 0, from = 0, to = 1;
+  const x = (t) => LEFT + (t - from) / (to - from) * (width - LEFT - 6);
+  const y = (v) => BOTTOM - (v - scale.min) / (scale.max - scale.min) * (BOTTOM - TOP);
+
+  const pick = (e) => {
+    const f = (e.clientX - root.getBoundingClientRect().left - LEFT) / (width - LEFT - 6);
+    onSelect(ride.indexAt(from + (to - from) * Math.min(1, Math.max(0, f))));
+  };
+  root.onpointerdown = root.onpointermove = pick;
+
+  /** Uma volta tem mais pontos do que o ecrã tem píxeis: em cada coluna fica o menor e o maior valor. */
+  function path() {
+    let d = "", pen = "M", col = null, lastT = null;
+    const flush = () => {
+      if (!col) return;
+      for (const v of col.loFirst ? [col.lo, col.hi] : [col.hi, col.lo]) { d += `${pen}${col.x} ${y(v).toFixed(1)}`; pen = "L"; }
+      col = null;
+    };
+    const first = Math.max(0, ride.indexAt(from) - 1), last = Math.min(values.length - 1, ride.indexAt(to) + 1);
+    for (let i = first; i <= last; i++) {
+      const v = values[i], t = ride.time[i];
+      if (v == null || (lastT != null && t - lastT > GAP_MS)) { flush(); pen = "M"; }
+      if (v == null) continue;
+      const c = Math.round(x(t));
+      if (!col || c !== col.x) { flush(); col = { x: c, lo: v, hi: v, loFirst: true }; }
+      else if (v < col.lo) { col.lo = v; col.loFirst = false; }
+      else if (v > col.hi) { col.hi = v; col.loFirst = true; }
+      lastT = t;
+    }
+    flush();
+    return d;
+  }
+
+  return {
+    el,
+    draw(a, b) {
+      from = a; to = b; width = root.clientWidth;
+      if (!width) return;
+      base.replaceChildren();
+      for (const t of scale.ticks) {
+        base.append(svg("line", { class: "grid", x1: LEFT, x2: width, y1: y(t), y2: y(t) }),
+          svg("text", { x: LEFT - 6, y: y(t) + 4, "text-anchor": "end" }, format(t)));
+      }
+      for (const [t, px, anchor] of [[from, LEFT, "start"], [(from + to) / 2, x((from + to) / 2), "middle"], [to, width - 2, "end"]])
+        base.append(svg("text", { x: px, y: HEIGHT - 4, "text-anchor": anchor }, fmtClock(t)));
+      // Recorte para a linha não passar por cima dos valores do eixo quando há zoom.
+      const clip = svg("svg", { x: LEFT - 1, y: 0, width: width - LEFT + 1, height: HEIGHT, viewBox: `${LEFT - 1} 0 ${width - LEFT + 1} ${HEIGHT}` });
+      clip.style.cssText = "width:auto;height:auto;margin:0";
+      clip.append(svg("path", { class: "line", d: path() }));
+      base.append(clip);
+    },
+    mark(i) {
+      const v = i == null ? null : values[i], inside = i != null && ride.time[i] >= from && ride.time[i] <= to;
+      now.textContent = v == null ? "" : format(v);
+      cross.style.display = inside ? "" : "none";
+      dot.style.display = inside && v != null ? "" : "none";
+      if (inside) { const px = x(ride.time[i]); cross.setAttribute("x1", px); cross.setAttribute("x2", px); dot.setAttribute("cx", px); if (v != null) dot.setAttribute("cy", y(v)); }
+    },
+  };
+}
+
+const lngLat = (p) => [p[1], p[0]];
+async function setMap(source, type, coordinates) {
+  await mapReady;
+  map.getSource(source).setData({ type: "Feature", properties: {}, geometry: { type, coordinates } });
+}
+
+function closeAnalysis() {
+  analysis?.stop();
+  analysis = null;
+  $("an").hidden = true;
+  $("main").classList.remove("an");
+  for (const [s, type] of [["visible", "LineString"], ["impacts", "MultiPoint"], ["marker", "MultiPoint"]]) setMap(s, type, []);
+  mapReady.then(() => map.resize());
+}
+
+/** Abre o painel com os números, os gráficos e os impactos da volta, ligados entre si e ao mapa. */
+function openAnalysis(name, points) {
+  closeAnalysis();
+  $("an").hidden = false;
+  $("main").classList.add("an");
+  $("anName").textContent = name;
+  const body = $("anBody");
+  body.replaceChildren();
+  body.scrollTop = 0;
+  if (matchMedia("(max-width: 700px)").matches)
+    requestAnimationFrame(() => $("main").scrollIntoView({ behavior: "smooth" }));   // só depois de o painel estar cheio
+
+  const ride = analyse(points);
+  $("readout").hidden = !ride;
+  if (!ride) {
+    body.append(html("div", "muted", "Este percurso não tem horas nos pontos, por isso não dá para calcular velocidades nem fazer gráficos. O trajeto está no mapa."));
+    return;
+  }
+
+  let selected = null, windowMs = 0, from = 0;   // windowMs 0 = volta toda
+  const last = ride.pts.length - 1;
+  const to = () => (windowMs ? from + windowMs : ride.duration);
+  const setFrom = (t) => { from = Math.min(Math.max(0, t), ride.duration - windowMs); };
+
+  // ----- Números da volta; carregar num máximo mostra onde foi -----
+  const tile = (label, value, i) => {
+    const e = html(i == null ? "div" : "button", "tile");
+    e.append(html("span", null, label), html("b", null, value));
+    if (i != null) e.onclick = () => goTo(i);
+    return e;
+  };
+  const totals = html("div", "tiles"), maxima = html("div", "tiles");
+  totals.append(tile("Distância", num(ride.dist[last] / 1000, 1) + " km"), tile("Tempo", fmtClock(ride.duration)),
+    tile("Média a andar", num(ride.movingAverage, 0) + " km/h"));
+  if (ride.maxSpeed != null) maxima.append(tile("Máx. km/h", num(ride.speed[ride.maxSpeed], 0), ride.maxSpeed));
+  if (ride.maxLeft != null) maxima.append(tile("Máx. esq.", num(-ride.lean[ride.maxLeft], 0) + "°", ride.maxLeft));
+  if (ride.maxRight != null) maxima.append(tile("Máx. dir.", num(ride.lean[ride.maxRight], 0) + "°", ride.maxRight));
+  if (ride.maxPeak != null) maxima.append(tile("Impacto", num(ride.peak[ride.maxPeak], 1) + " g", ride.maxPeak));
+  if (maxima.children.length < 2) totals.append(...maxima.children);   // sem sensores só há a velocidade máxima
+  body.append(totals);
+  if (maxima.children.length) body.append(maxima);
+
+  // ----- Zoom dos gráficos -----
+  const chips = html("div"); chips.id = "chips";
+  const zooms = [[0, "Volta toda"], [600000, "10 min"], [120000, "2 min"]].filter(([w]) => w < ride.duration).map(([w, label]) => {
+    const b = html("button", null, label);
+    b.onclick = () => {
+      const mid = selected != null ? ride.time[selected] : (from + to()) / 2;
+      windowMs = w;
+      setFrom(w ? mid - w / 2 : 0);
+      redraw();
+    };
+    chips.append(b);
+    return [w, b];
+  });
+  const move = (label, title, dir) => {
+    const b = html("button", null, label);
+    b.title = title; b.setAttribute("aria-label", title);
+    b.onclick = () => { setFrom(from + dir * windowMs / 2); redraw(); };
+    chips.append(b);
+    return b;
+  };
+  const back = move("◀", "Andar para trás nos gráficos", -1), forward = move("▶", "Andar para a frente nos gráficos", 1);
+  if (zooms.length > 1) body.append(chips);
+
+  // ----- Gráficos -----
+  const int = (v) => num(v, 0), dec = (v) => num(v, 1);
+  const charts = [
+    ["Velocidade (km/h)", ride.speed, int],
+    ["Inclinação lateral (E esquerda, D direita)", ride.lean, fmtLean, true],
+    ["Impactos (g)", ride.peak, dec],
+    ["Trepidação (g)", ride.vib, dec],
+    ["Subida e descida (graus)", ride.pitch, (v) => int(v) + "°", true],
+    ["Altitude (m)", ride.alt, int],
+  ].map(([title, values, format, symmetric]) => timeChart(ride, title, values, format, symmetric, select)).filter(Boolean);
+  body.append(...charts.map((c) => c.el));
+
+  // ----- Impactos mais fortes, os mesmos que estão a vermelho no mapa -----
+  const rows = [];
+  if (ride.hasMotion) {
+    body.append(html("h3", null, "Impactos mais fortes"));
+    if (!ride.impacts.length) body.append(html("div", "muted", `Nenhum acima de ${num(IMPACT_G, 1)} g.`));
+    for (const i of ride.impacts) {
+      const b = html("button", "impact", num(ride.peak[i], 1) + " g");
+      b.append(html("span", null, [fmtClock(ride.time[i]), num(ride.dist[i] / 1000, 1) + " km", ride.speed[i] != null && `a ${int(ride.speed[i])} km/h`].filter(Boolean).join(" · ")));
+      b.onclick = () => goTo(i);
+      rows.push([i, b]);
+      body.append(b);
+    }
+  } else {
+    body.append(html("div", "muted", "Esta volta não tem inclinação nem impactos: só ficam gravados nas voltas feitas com o telemóvel a partir da versão 0.4 da app."));
+  }
+
+  function redraw() {
+    for (const [w, b] of zooms) { b.classList.toggle("on", w === windowMs); b.setAttribute("aria-pressed", w === windowMs); }
+    back.hidden = forward.hidden = !windowMs;
+    back.disabled = from <= 0;
+    forward.disabled = to() >= ride.duration;
+    for (const c of charts) { c.draw(from, to()); c.mark(selected); }
+    setMap("visible", "LineString", windowMs ? ride.pts.slice(ride.indexAt(from), ride.indexAt(to()) + 1).map(lngLat) : []);
+  }
+
+  function select(i) {
+    if (i === selected) return;
+    selected = i;
+    for (const c of charts) c.mark(i);
+    for (const [j, b] of rows) b.classList.toggle("sel", j === i);
+    $("prev").disabled = $("next").disabled = i == null;
+    if (i == null) {
+      $("readA").textContent = "Passa num gráfico ou no trajeto";
+      $("readB").textContent = "para veres o que aconteceu em cada sítio";
+      return;
+    }
+    $("readA").textContent = [fmtClock(ride.time[i]), num(ride.dist[i] / 1000, 1) + " km",
+      ride.speed[i] != null && int(ride.speed[i]) + " km/h", ride.alt[i] != null && int(ride.alt[i]) + " m"].filter(Boolean).join(" · ");
+    $("readB").textContent = ride.motion[i]
+      ? `Incl. ${fmtLean(ride.lean[i])} · ${ride.pitch[i] < 0 ? "▼" : "▲"} ${int(Math.abs(ride.pitch[i]))}° · pico ${dec(ride.peak[i])} g · trep. ${dec(ride.vib[i])} g` : "";
+    const at = lngLat(ride.pts[i]);
+    setMap("marker", "MultiPoint", [at]).then(() => { if (!map.getBounds().contains(at)) map.panTo(at, { duration: 300 }); });
+  }
+
+  /** Escolhido fora dos gráficos: se não estiver à vista, a janela vai atrás. */
+  function goTo(i) {
+    select(i);
+    if (windowMs && (ride.time[i] < from || ride.time[i] > to())) { setFrom(ride.time[i] - windowMs / 2); redraw(); }
+  }
+
+  const step = (d) => { if (selected != null) goTo(Math.min(last, Math.max(0, selected + d))); };
+  $("prev").onclick = () => step(-1);
+  $("next").onclick = () => step(1);
+
+  const resize = new ResizeObserver(redraw);   // também faz o primeiro desenho
+  resize.observe(body);
+  selected = undefined;
+  select(null);
+  setMap("impacts", "MultiPoint", ride.impacts.map((i) => lngLat(ride.pts[i])));
+
+  analysis = {
+    stop: () => resize.disconnect(),
+    selectNear({ lng, lat }) {
+      const k = Math.cos(lat * Math.PI / 180);
+      let best = 0, min = Infinity;
+      ride.pts.forEach((p, i) => { const d = (p[0] - lat) ** 2 + ((p[1] - lng) * k) ** 2; if (d < min) { min = d; best = i; } });
+      goTo(best);
+    },
+  };
 }
 
 // ----- Link do SMS de queda: ?s=código -----
@@ -256,6 +689,7 @@ $("login").onsubmit = async (e) => {
 $("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 $("group").onchange = startLive;
 $("gpx").onclick = downloadGpx;
+$("anClose").onclick = closeAnalysis;
 $("sosGpx").onclick = downloadGpx;
 $("file").onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ""; };
 const sosToken = new URLSearchParams(location.search).get("s");
